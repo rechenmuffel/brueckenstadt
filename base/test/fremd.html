@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Brückenstadt – Test von fremder Seite</title>
+</head>
+<body>
+<!-- Test: lädt die Stadt über die volle Adresse, so wie eine Seite auf einer anderen Domain (z. B. fobizz). -->
+<script src="https://rechenmuffel.github.io/brueckenstadt/base/js/start.js"></script>
+<script>
+  stadtFertig(function () {
+    // Neues Stück: Erholung (innen = davon muss es genug geben)
+    console.info('Stück Erholung:', donut.neuesStueck({
+      id: 'erholung', name: 'Erholung', symbol: '🌳', art: 'innen',
+      grenze: 20, modus: 'aktuell', satz: 'Die Menschen können sich gut erholen.'
+    }));
+    // Test-Ding: ein Park macht es ruhiger und lädt zum Erholen ein
+    var park = donut.neuesDing({ id: 'park', name: 'Stadtpark', wirkung: { erholung: 30, laerm: -15 } });
+    console.info('Ding Stadtpark:', typeof park === 'object' ? 'angelegt' : park);
+    console.info('Stücke:', donut.stuecke().map(function (s) { return s.id; }).join(', '),
+                 '| freie Plätze:', donut.freiePlaetze());
+  });
+</script>
+</body>
+</html>
