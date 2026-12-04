@@ -3,9 +3,9 @@
 // auf die Karte. Dort erscheint sein Zuhause.
 //
 // Für Bausteine:
-//   S.zuhause            null oder {x, y, feld, strasse}
+//   S.zuhause            null oder {x, y, feld, strasse, ort}
 //                        x, y = Feld des Hauses, feld = I(x, y),
-//                        strasse = Straßenfeld davor (für route / bikeRoute)
+//                        strasse = Straßenfeld davor (für route / bikeRoute), ort = Name aus ORTE
 //   wohnortGewaehlt(z)   wird nach jeder Wahl aufgerufen (leer, zum Erweitern)
 //   setzeZuhause(x, y)   setzt das Zuhause selbst (z. B. für einen Start-Ort)
 // Das Zuhause wird nicht gespeichert: Nach dem Neuladen ist es wieder weg.
@@ -29,7 +29,7 @@ function setzeZuhause(x,y){
   const f=naechstesFeld(x,y,t=>!road[t]&&WOHNEN_AUF.includes(ground[t]));if(!f)return false;
   const strassen=new Set([].concat(G.resW||[],G.resE||[],G.old||[],G.village||[]));
   const s=naechstesFeld(f[0],f[1],t=>strassen.has(t));
-  S.zuhause={x:f[0],y:f[1],feld:I(f[0],f[1]),strasse:s?I(s[0],s[1]):null};
+  S.zuhause={x:f[0],y:f[1],feld:I(f[0],f[1]),strasse:s?I(s[0],s[1]):null,ort:ortAn(f[0],f[1])};
   zeigeZuhause();wohnortGewaehlt(S.zuhause);return true}
 
 // Markierung auf der Karte (liegt im #layer, wächst mit der Karte mit)

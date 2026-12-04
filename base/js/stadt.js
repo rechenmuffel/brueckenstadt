@@ -13,6 +13,7 @@ const ground=new Array(N).fill('grass');
 const road=new Uint8Array(N);      // 0 keine, 1 Straße, 2 Landstraße, 3 Brücke
 const site=new Int8Array(N).fill(-1);
 const slow=new Uint8Array(N);      // Tempo 30
+const gesperrt=new Uint8Array(N);  // für Autos gesperrte Straßenfelder (sperren() in orte.js)
 const onAue=new Uint8Array(N);
 const nearSchool=new Uint8Array(N), nearOld=new Uint8Array(N);
 function inb(x,y){return x>=0&&y>=0&&x<W&&y<H}
@@ -96,7 +97,7 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 function stOf(t){return S.cfg[SITES[site[t]].id]}
 function carOpenSt(st){return st==='car'||st==='old'||st==='new'}
 function bikeOpenSt(st){return st!=='none'&&st!=='closed'}
-function passCar(t){if(!road[t])return false;if(S.flood&&onAue[t])return false;if(road[t]===3)return carOpenSt(stOf(t));return true}
+function passCar(t){if(!road[t])return false;if(gesperrt[t])return false;if(S.flood&&onAue[t])return false;if(road[t]===3)return carOpenSt(stOf(t));return true}
 function passBike(t){if(!road[t])return false;if(S.flood&&onAue[t])return false;if(road[t]===3)return bikeOpenSt(stOf(t));return true}
 function baseSpeed(t){if(road[t]===3){const st=stOf(t);return st==='old'?2.2:3.4}if(road[t]===2)return 4;if(slow[t])return 2.2;return 3}
 function capOf(t){if(road[t]===3){const st=stOf(t);return st==='old'?1.3:st==='new'?3.4:2.6}if(road[t]===2)return 3.2;if(slow[t])return 1.8;return 2.6}

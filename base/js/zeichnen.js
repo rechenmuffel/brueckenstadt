@@ -140,6 +140,7 @@ function paintWorld(g){
     if(!ok||hash(x,y,11)<(z==='village'?0.45:0.12))continue;for(const [dx,dy] of [[0,0],[1,0],[0,1],[1,1]])claim[I(x+dx,y+dy)]=1;big.push([x,y,z])}
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(!claim[I(x,y)])drawObj(g,x,y);
   for(const [x,y,z] of big)bigObj(g,x,y,z);
+  if(typeof zeichneStrassenZeichen==='function')zeichneStrassenZeichen(g);   // Tempo 30, Sperren, Zebrastreifen aus orte.js
   drawSpecials(g);
   SITES.forEach(s=>drawBridge(g,s));
   label(g,'Grundschule',17.8,21.6);label(g,'Altstadt',17,11.5);label(g,'Gewerbegebiet',51,6.5);label(g,'Einkaufszentrum',55.5,21.4);label(g,'Krankenhaus',45.2,33.3);
