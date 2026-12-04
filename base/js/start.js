@@ -13,7 +13,7 @@
 //      (funktioniert auch, wenn die Seite auf einer anderen Domain liegt).
 //   2. Sie setzt bei Bedarf ein meta viewport und bindet css/stadt.css ein (darin auch die Schriften aus fonts/).
 //   3. Sie baut das HTML-Gerüst der Stadt in den body, falls es noch nicht da ist.
-//   4. Sie lädt die Skripte nacheinander: donut → stadt → zeichnen → spiel → dinge.
+//   4. Sie lädt die Skripte nacheinander: donut → stadt → zeichnen → spiel → zuhause → dinge.
 //   5. Sie startet das Spiel und ruft danach alle stadtFertig-Funktionen auf (in Aufruf-Reihenfolge).
 //   6. Fehler im Zusatzcode werden abgefangen und kindgerecht angezeigt; die Stadt läuft weiter.
 //   7. Kann eine Datei nicht geladen werden, erscheint eine verständliche Meldung.
@@ -32,7 +32,7 @@
   var BASIS = new URL('../', selbst || location.href).href;   // Ordner \u00fcber js/
   var adresse = function (pfad) { return new URL(pfad, BASIS).href; };
 
-  var SKRIPTE = ['js/donut.js', 'js/stadt.js', 'js/zeichnen.js', 'js/spiel.js', 'js/dinge.js'];
+  var SKRIPTE = ['js/donut.js', 'js/stadt.js', 'js/zeichnen.js', 'js/spiel.js', 'js/zuhause.js', 'js/dinge.js'];
   var FEHLER_BAUSTEIN = 'Hoppla, in deinem Baustein ist ein Fehler.';
 
   // ---------- Warteschlange für stadtFertig ----------
