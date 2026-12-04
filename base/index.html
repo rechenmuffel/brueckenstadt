@@ -1,141 +1,17 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Brückenstadt – Basis</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Fredoka:wght@500;600;700&display=swap">
-<style>
-:root{
-  --bg:#edf4f2; --panel:#ffffff; --panel-2:#f3f8f6; --ink:#2d3639; --muted:#627276; --line:#d6e2df;
-  --accent:#2b86c5; --accent-ink:#ffffff; --sun:#ffc93c; --sun-ink:#3a2c00;
-  --good:#3e9e5a; --mid:#d39a12; --bad:#d4553d;
-  --shadow:0 2px 4px rgba(30,50,55,.06),0 8px 24px rgba(30,50,55,.08);
-  --f-display:"Fredoka","Trebuchet MS",system-ui,sans-serif;
-  --f-body:"Andika","Segoe UI",system-ui,sans-serif;
-}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#12191b; --panel:#1b2427; --panel-2:#222d30; --ink:#e8f0ee; --muted:#a3b4b1; --line:#304044;
-  --accent:#5fb3e8; --accent-ink:#08263a; --sun:#ffd25c; --sun-ink:#3a2c00;
-  --good:#6cc683; --mid:#f0bd45; --bad:#f07a62; --shadow:0 2px 4px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.3); color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#12191b; --panel:#1b2427; --panel-2:#222d30; --ink:#e8f0ee; --muted:#a3b4b1; --line:#304044;
-  --accent:#5fb3e8; --accent-ink:#08263a; --sun:#ffd25c; --sun-ink:#3a2c00;
-  --good:#6cc683; --mid:#f0bd45; --bad:#f07a62; --shadow:0 2px 4px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.3); color-scheme:dark}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:17px;line-height:1.45}
-h1,h2,h3{font-family:var(--f-display);font-weight:600;margin:0;text-wrap:balance}
-button{font:inherit;color:inherit;cursor:pointer}
-button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-svg.i{width:1.4em;height:1.4em;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-
-.btn{display:inline-flex;align-items:center;gap:6px;border:2px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 14px;font-family:var(--f-display);font-weight:500;font-size:.98rem;white-space:nowrap}
-.btn:hover{border-color:var(--accent)}
-.btn.big{font-size:1.1rem;padding:9px 18px}
-.btn.sun{background:var(--sun);border-color:var(--sun);color:var(--sun-ink);font-weight:600}
-.btn.blue{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
-.btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-/* Ganzer Bildschirm: Die Karte wird so groß wie möglich eingepasst (Seitenverhältnis 64:40 bleibt).
-   Bedienelemente liegen auf der Karte und wachsen mit ihr mit (--u = Breite eines Karten-Feldes). */
-html,body{height:100%;overflow:hidden}
-.app{height:100%;display:grid;place-items:center;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
-.mapwrap{position:relative;overflow:hidden;background:#7cc4ea;aspect-ratio:64/40;
-  width:min(100vw - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px),(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))*1.6);
-  --ui:clamp(13px,calc(var(--u,20px)*.68),26px);font-size:var(--ui)}
-.mapwrap:fullscreen{width:min(100vw,100vh*1.6)}
-.topbar{position:absolute;top:calc(var(--u,20px)*.35);left:calc(var(--u,20px)*.4);right:calc(var(--u,20px)*.4);z-index:5;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
-.topbar>*{pointer-events:auto}
-.topbar .left{display:flex;gap:.4em;align-items:center;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:.4em;background:#fff;border:2px solid #4b4038;border-radius:999px;padding:.15em .8em .15em .4em;color:#2d3639;box-shadow:0 2px 0 rgba(0,0,0,.2)}
-.brand svg{width:2.2em;height:auto}
-.brand h1{font-size:1.25em;line-height:1.2;font-weight:700}
-.tools{display:flex;gap:.4em;align-items:center;flex-wrap:wrap;justify-content:flex-end}
-.tools .btn{background:rgba(255,255,255,.94);color:#2d3639;border-color:rgba(0,0,0,.12)}
-.tools .btn[aria-pressed="true"]{background:#2d3639;color:#fff;border-color:#2d3639}
-.mapwrap .btn{font-size:1em;padding:.3em .8em}
-#map{position:absolute;inset:0;width:100%;height:100%;display:block}
-#layer{position:absolute;inset:0;pointer-events:none}
-#layer>*{pointer-events:auto}
-.glasses{display:flex;gap:.4em;flex-wrap:wrap}
-.glasses .btn{background:rgba(255,255,255,.94);color:#2d3639;border-color:rgba(0,0,0,.08);}
-.glasses .btn[aria-pressed="true"]{background:#2d3639;color:#fff;border-color:#2d3639}
-#floodBtn{position:absolute;top:10px;right:10px;z-index:3;background:rgba(255,255,255,.94);color:#2d3639}
-#floodBtn[aria-pressed="true"]{background:#2b6fb3;border-color:#2b6fb3;color:#fff}
-.legend{position:absolute;left:calc(var(--u,20px)*.4);bottom:calc(var(--u,20px)*.4);background:rgba(255,255,255,.94);color:#2d3639;border-radius:10px;padding:.3em .7em;font-size:.9em;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:3}
-.legend i{display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-1px;margin-right:3px}
-.alert{position:absolute;top:calc(var(--u,20px)*2.6);left:50%;transform:translateX(-50%);background:#d4553d;color:#fff;padding:6px 14px;border-radius:999px;font-family:var(--f-display);font-weight:600;font-size:1.05em;z-index:3;white-space:nowrap;max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis}
-
-.sign{position:absolute;transform:translate(-50%,-100%);border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;z-index:2}
-.sign .board{min-width:calc(var(--u)*2.3);height:calc(var(--u)*2.1);padding:0 calc(var(--u)*.35);border-radius:calc(var(--u)*.45);background:var(--sun);border:2px solid #4b4038;color:#3a2c00;
-  font-family:var(--f-display);font-weight:700;font-size:calc(var(--u)*1.35);display:grid;place-items:center;box-shadow:0 3px 0 rgba(0,0,0,.2);line-height:1}
-.sign .post{width:calc(var(--u)*.28);height:calc(var(--u)*.7);background:#8a6a48;border:1.5px solid #4b4038;border-top:0}
-.sign.built .board{background:#fff;font-size:calc(var(--u)*1);min-width:calc(var(--u)*1.7);height:calc(var(--u)*1.6)}
-.sign.locked .board{background:#efe6d2}
-.sign:hover .board,.sign.open .board{transform:translateY(-2px) scale(1.06)}
-.sign.new .board{animation:bob 1.6s ease-in-out infinite}
-@keyframes bob{50%{transform:translateY(-4px)}}
-.pop{position:absolute;z-index:6;width:min(17em,calc(100% - 16px));background:var(--panel);color:var(--ink);border:2px solid var(--line);border-radius:16px;padding:.7em .85em;box-shadow:0 12px 30px rgba(0,0,0,.28)}
-.pop h3{font-size:1.15em}
-.pop p{margin:.35em 0 .6em;font-size:.95em}
-.pop .x{position:absolute;top:6px;right:8px;border:0;background:none;font-size:1.3em;color:var(--muted)}
-.choices{display:grid;gap:6px}
-.choices button{display:flex;align-items:center;gap:10px;text-align:left;border:2px solid var(--line);background:var(--panel-2);border-radius:12px;padding:.35em .6em;font-family:var(--f-display);font-weight:500;font-size:1em}
-.choices button small{display:block;font-family:var(--f-body);font-weight:400;color:var(--muted);font-size:.8em}
-.choices button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel))}
-.choices svg{width:2.7em;height:1.5em;flex:none}
-.note{font-size:.85em;color:var(--muted);margin-top:8px}
-/* Licht auf allem, was man anklicken kann */
-.sign{isolation:isolate}
-.sign::before{content:"";position:absolute;left:50%;top:calc(var(--u)*1);width:calc(var(--u)*6.5);height:calc(var(--u)*6.5);transform:translate(-50%,-50%);border-radius:50%;z-index:-1;pointer-events:none;
-  background:radial-gradient(circle,rgba(255,240,160,1) 0%,rgba(255,210,70,.8) 28%,rgba(255,200,60,.35) 48%,rgba(255,200,60,0) 70%);animation:glow 2.4s ease-in-out infinite}
-.sign .board{box-shadow:0 3px 0 rgba(0,0,0,.2),0 0 calc(var(--u)*.9) rgba(255,215,80,.95)}
-.sign.built::before{width:calc(var(--u)*4.4);height:calc(var(--u)*4.4);top:calc(var(--u)*.8)}
-.sign .board{position:relative;overflow:hidden}
-.sign .board::after,.btn.sun::after,.btn.blue::after,.glasses .btn::after,#floodBtn::after{content:"";position:absolute;top:-30%;bottom:-30%;left:-70%;width:45%;pointer-events:none;
-  background:linear-gradient(100deg,rgba(255,255,255,0),rgba(255,255,255,.85),rgba(255,255,255,0));transform:skewX(-20deg);animation:shine 3.6s ease-in-out infinite}
-.btn.sun,.btn.blue,.glasses .btn{position:relative;overflow:hidden}
-#floodBtn{overflow:hidden}
-.glasses .btn::after,#floodBtn::after{animation-duration:5.5s;animation-delay:1.2s}
-.btn.blue::after{animation-delay:.6s}
-@keyframes glow{0%,100%{transform:translate(-50%,-50%) scale(.85);opacity:.55}50%{transform:translate(-50%,-50%) scale(1.12);opacity:1}}
-@keyframes shine{0%,55%{left:-70%}85%,100%{left:130%}}
-.btn:hover,.choices button:hover,.steps button:hover,.people button:hover .av{box-shadow:0 0 0 3px rgba(255,201,60,.45),0 0 18px rgba(255,201,60,.7)}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style>
-<main class="app">
-  <div class="mapwrap" id="mapwrap">
-    <canvas id="map" aria-label="Karte von Brückenstadt mit Fluss, Straßen und fahrenden Autos"></canvas>
-    <div id="layer"></div>
-    <div class="topbar">
-      <div class="left">
-        <div class="brand">
-          <svg viewBox="0 0 58 36" aria-hidden="true">
-            <rect x="0" y="22" width="58" height="14" rx="5" fill="#7cc4ea"/>
-            <path d="M3 13 H55 V24 H48 Q41 12 34 24 H24 Q17 12 10 24 H3Z" fill="#d9c29a" stroke="#4b4038" stroke-width="1.6" stroke-linejoin="round"/>
-            <rect x="2" y="9" width="54" height="5" rx="2" fill="#b49a70" stroke="#4b4038" stroke-width="1.6"/>
-            <circle cx="12" cy="5" r="2.4" fill="#ffc93c" stroke="#4b4038" stroke-width="1.3"/><circle cx="46" cy="5" r="2.4" fill="#ffc93c" stroke="#4b4038" stroke-width="1.3"/>
-          </svg>
-          <h1>Brückenstadt</h1>
-        </div>
-        <div class="glasses" id="glasses"></div>
-      </div>
-      <div class="tools">
-        <button class="btn" id="pause">Pause</button>
-        <button class="btn" id="fast" aria-pressed="false">Schneller</button>
-        <button class="btn" id="full" aria-pressed="false" hidden>Vollbild</button>
-      </div>
-    </div>
-    <div class="legend" id="legend" hidden></div>
-    <div class="alert" id="alert" hidden></div>
-  </div>
-</main>
-
-<!-- Reihenfolge ist wichtig -->
-<script src="js/donut.js"></script>   <!-- geschützt, nicht ändern -->
-<script src="js/stadt.js"></script>   <!-- Karte + Simulation -->
-<script src="js/zeichnen.js"></script><!-- Karte malen -->
-<script src="js/spiel.js"></script>   <!-- Bedienung + Spielschleife -->
-<script src="js/dinge.js"></script>   <!-- Dinge und ihre Wirkung auf den Donut -->
-
-</body></html>
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Brückenstadt</title>
+</head>
+<body>
+<!-- So wird die Brückenstadt eingebunden. Genau so sehen später auch die Seiten der Kinder aus,
+     nur mit der vollen Adresse: https://rechenmuffel.github.io/brueckenstadt/base/js/start.js -->
+<script src="js/start.js"></script>
+<script>
+  stadtFertig(function () {
+    // Zusatzcode der Kinder, z. B. donut.neuesDing(...)
+  });
+</script>
+</body>
+</html>
