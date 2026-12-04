@@ -51,7 +51,8 @@ function renderSigns(){const L=$('layer');
     el.style.left=((s.L+s.R+1)/2/W*100)+'%';el.style.top=((s.y-(built?(s.id==='B'&&st!=='new'?1.6:0.6):0.15))/H*100)+'%';
     el.querySelector('.board').textContent=s.id;el.setAttribute('aria-label',`Bauplatz ${s.id}, ${s.name}: ${built?OPT_KID[st][0]:'noch keine Brücke'}`)})}
 
-function renderAlert(){const al=$('alert');if(S.K.unreach>3){al.hidden=false;al.textContent='Achtung: Viele kommen nicht mehr über den Fluss!'}else al.hidden=true}
+// Meldung oben auf der Karte. Ein Fehler im Baustein der Kinder (gesetzt von start.js) bleibt stehen, bis man ihn antippt.
+function renderAlert(){const al=$('alert');if(al.dataset.fehler){al.hidden=false;al.textContent=al.dataset.fehler;return}if(S.K.unreach>3){al.hidden=false;al.textContent='Achtung: Viele kommen nicht mehr über den Fluss!'}else al.hidden=true}
 
 // ---------- Brillen ----------
 function renderGlasses(){
@@ -83,11 +84,11 @@ function frame(now){const dt=Math.min(0.1,(now-lastT)/1000);lastT=now;
   if(now-lastUI>500){renderAlert();lastUI=now}
   requestAnimationFrame(frame)}
 
-// Start erst, wenn alle Dateien (auch dinge.js) geladen sind
-addEventListener('DOMContentLoaded',()=>{
+// Start: wird von js/start.js aufgerufen, wenn alle Dateien (auch dinge.js) geladen sind
+function spielStarten(){
   simulate(300);computeMetrics();takt.springen(300);
   new ResizeObserver(()=>resize()).observe($('mapwrap'));
   resize();renderGlasses();renderSigns();renderAlert();
   if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>drawBG());
   requestAnimationFrame(frame);
-});
+}
