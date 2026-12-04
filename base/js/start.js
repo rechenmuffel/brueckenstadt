@@ -1,7 +1,7 @@
 // =====================================================================
 // start.js – bindet die ganze Brückenstadt mit EINER Zeile in eine Seite ein.
 //
-//   <script src="https://rechenmuffel.github.io/brueckenstadt/base/js/start.js"></script>
+//   <script src="https://cdn.jsdelivr.net/gh/rechenmuffel/brueckenstadt@main/base/js/start.js"></script>
 //   <script>
 //     stadtFertig(function () {
 //       // Zusatzcode, z. B. donut.neuesDing({...})
@@ -11,7 +11,7 @@
 // Was diese Datei macht:
 //   1. Sie findet ihre eigene Adresse heraus und lädt alles andere relativ dazu
 //      (funktioniert auch, wenn die Seite auf einer anderen Domain liegt).
-//   2. Sie setzt bei Bedarf ein meta viewport und bindet Schriften und css/stadt.css ein.
+//   2. Sie setzt bei Bedarf ein meta viewport und bindet css/stadt.css ein (darin auch die Schriften aus fonts/).
 //   3. Sie baut das HTML-Gerüst der Stadt in den body, falls es noch nicht da ist.
 //   4. Sie lädt die Skripte nacheinander: donut → stadt → zeichnen → spiel → dinge.
 //   5. Sie startet das Spiel und ruft danach alle stadtFertig-Funktionen auf (in Aufruf-Reihenfolge).
@@ -85,14 +85,10 @@
       m.name = 'viewport'; m.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
       h.appendChild(m);
     }
-    function link(rel, href, extra) {
+    function link(rel, href) {
       var l = document.createElement('link'); l.rel = rel; l.href = href;
-      if (extra) l.crossOrigin = 'anonymous';
       h.appendChild(l); return l;
     }
-    link('preconnect', 'https://fonts.googleapis.com');
-    link('preconnect', 'https://fonts.gstatic.com', true);
-    link('stylesheet', 'https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Fredoka:wght@500;600;700&display=swap');
     return new Promise(function (fertigCss) {
       var css = link('stylesheet', adresse('css/stadt.css'));
       css.onload = function () { fertigCss(); };
