@@ -52,7 +52,11 @@ function renderSigns(){const L=$('layer');
     el.querySelector('.board').textContent=s.id;el.setAttribute('aria-label',`Bauplatz ${s.id}, ${s.name}: ${built?OPT_KID[st][0]:'noch keine Brücke'}`)})}
 
 // Meldung oben auf der Karte. Ein Fehler im Baustein der Kinder (gesetzt von start.js) bleibt stehen, bis man ihn antippt.
-function renderAlert(){const al=$('alert');if(al.dataset.fehler){al.hidden=false;al.textContent=al.dataset.fehler;return}if(S.K.unreach>3){al.hidden=false;al.textContent='Achtung: Viele kommen nicht mehr über den Fluss!'}else al.hidden=true}
+// Hinweis aus einem Baustein (z. B. „Diese Art gibt es nicht: lkw“). Bleibt stehen, bis man ihn antippt.
+function zeigeHinweis(text){const al=$('alert');al.dataset.hinweis='⚠️ '+text;renderAlert()}
+$('alert').addEventListener('click',()=>{delete $('alert').dataset.hinweis});
+function renderAlert(){const al=$('alert');if(al.dataset.fehler){al.hidden=false;al.textContent=al.dataset.fehler;return}
+  if(al.dataset.hinweis){al.hidden=false;al.textContent=al.dataset.hinweis;return}if(S.K.unreach>3){al.hidden=false;al.textContent='Achtung: Viele kommen nicht mehr über den Fluss!'}else al.hidden=true}
 
 // ---------- Brillen ----------
 function renderGlasses(){

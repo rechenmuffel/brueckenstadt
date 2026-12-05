@@ -110,7 +110,7 @@ const NUTZUNGEN=['auto','rad','fuss'];
 const FAHRZEUGE={
   car:{name:'Auto',nutzt:'auto',tempo:100,faktor:1,platz:1,laerm:1,co2:1,misst:'fahrzeit',aussehen:'auto',symbol:'🚗'},
   truck:{name:'Lastwagen',nutzt:'auto',tempo:100,faktor:0.85,platz:2,laerm:2,co2:3,schwer:true,misst:'lkw',aussehen:'lkw',symbol:'🚚'},
-  lieferwagen:{name:'Lieferwagen',nutzt:'auto',tempo:100,faktor:0.85,platz:2,laerm:2,co2:3,schwer:true,aussehen:'lkw',symbol:'🚐'},
+  lieferwagen:{name:'Lieferwagen',nutzt:'auto',tempo:100,faktor:0.85,platz:2,laerm:2,co2:3,schwer:true,aussehen:'liefer',symbol:'🚐'},
   amb:{name:'Krankenwagen',nutzt:'auto',tempo:100,faktor:1.25,mindestens:0.45,platz:1,laerm:1,co2:1,misst:'rettung',aussehen:'rettung',symbol:'🚑'},
   bike:{name:'Fahrrad',nutzt:'rad',tempo:15,platz:0,laerm:0,co2:0,aussehen:'rad',farbe:'#2f8f7f',symbol:'🚲'},
   fussgaenger:{name:'Fußgänger',nutzt:'fuss',tempo:5,platz:0,laerm:0,co2:0,aussehen:'fuss',farbe:'#e07a5f',symbol:'🚶',geschuetzt:true},
@@ -120,9 +120,18 @@ const ART_STANDARD={
   rad:{tempo:15,platz:0,laerm:0,co2:0,aussehen:'rad'},
   fuss:{tempo:5,platz:0,laerm:0,co2:0,aussehen:'fuss'},
 };
-function artFehler(t){console.warn('[Fahrzeuge] '+t);return t}
+// Fehler: als Text zurückgeben, in der Konsole und als Hinweis auf der Karte zeigen (zeigeHinweis in spiel.js)
+function artFehler(t){console.warn('[Fahrzeuge] '+t);if(typeof zeigeHinweis==='function')zeigeHinweis(t);return t}
+// Deutsche Namen und Kinderwörter für Arten: artId('LKW') → 'truck'
+const ART_NAMEN={lkw:'truck',lastwagen:'truck',laster:'truck',lastkraftwagen:'truck',auto:'car',autos:'car',pkw:'car',
+  rad:'bike',fahrrad:'bike',raeder:'bike',fahrraeder:'bike',krankenwagen:'amb',rettungswagen:'amb',notarzt:'amb',
+  fussgaenger:'fussgaenger',lieferwagen:'lieferwagen',transporter:'lieferwagen'};
+function artId(x){if(typeof x!=='string'||FAHRZEUGE[x])return x;
+  const k=x.toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[^a-z0-9_-]/g,'');
+  if(FAHRZEUGE[k])return k;if(ART_NAMEN[k]&&FAHRZEUGE[ART_NAMEN[k]])return ART_NAMEN[k];return x}
 function artenText(){return Object.keys(FAHRZEUGE).join(', ')}
 function fahrzeugArt(id,werte){
+  id=artId(id);if(werte&&typeof werte==='object'&&werte.wie!==undefined)werte=Object.assign({},werte,{wie:artId(werte.wie)});
   if(typeof id!=='string'||!/^[A-Za-z][A-Za-z0-9_-]*$/.test(id))return artFehler("Die Art braucht einen kurzen Namen aus Buchstaben, z. B. 'eroller'.");
   if(!werte||typeof werte!=='object'||Array.isArray(werte))return artFehler("Die Werte gehören in { … }, z. B. { name: 'E-Roller', wie: 'bike' }.");
   if(werte.wie!==undefined&&!FAHRZEUGE[werte.wie])return artFehler('Diese Vorlage gibt es nicht: '+werte.wie+'. Es gibt: '+artenText());
@@ -141,6 +150,7 @@ function fahrzeugArt(id,werte){
   S.bikeCache.clear();if(alt&&alt!==art.nutzt)rerouteAll();
   return art}
 function fahrzeugArtLoeschen(id){
+  id=artId(id);
   if(typeof id!=='string'||!FAHRZEUGE[id])return artFehler('Diese Art gibt es nicht: '+id+'. Es gibt: '+artenText());
   if(FAHRZEUGE[id].geschuetzt)return artFehler(FAHRZEUGE[id].name+' kann man nicht löschen.');
   delete FAHRZEUGE[id];
@@ -189,7 +199,7 @@ function hpush(k,v){if(hn>=hk.length){const a=new Float64Array(hk.length*2);a.se
   let i=hn++;while(i>0){const p=(i-1)>>1;if(hk[p]<=k)break;hk[i]=hk[p];hv[i]=hv[p];i=p}hk[i]=k;hv[i]=v}
 function hpop(){const v=hv[0];hn--;if(hn>0){const k=hk[hn],x=hv[hn];let i=0;for(;;){let c=2*i+1;if(c>=hn)break;if(c+1<hn&&hk[c+1]<hk[c])c++;if(hk[c]>=k)break;hk[i]=hk[c];hv[i]=hv[c];i=c}hk[i]=k;hv[i]=x}return v}
 // route(von, nach, art): Weg für diese Fahrzeugart. Wie früher geht auch true (= Rad) und false (= Auto).
-function artVon(w){return w===true?'bike':(w===false||w===undefined||w===null)?'car':w}
+function artVon(w){return w===true?'bike':(w===false||w===undefined||w===null)?'car':artId(w)}
 function route(src,dst,wer){
   const art=artVon(wer),a=FAHRZEUGE[art];
   if(src===dst||!a)return null;
@@ -217,7 +227,7 @@ function home(){const r=Math.random();return r<0.5?pick(G.resW):r<0.88?pick(G.re
 function ema(o,v,a){return o+(v-o)*a}
 // Schickt ein Fahrzeug los. Gibt das Fahrzeug zurück, oder null (keine Art, kein Weg).
 function spawnAgent(path,type,kind){
-  const art=FAHRZEUGE[type];if(!art||!path||!path.length)return null;
+  type=artId(type);const art=FAHRZEUGE[type];if(!art||!path||!path.length)return null;
   const a={id:S.uid++,path,i:0,fr:0,type,kind,t0:S.time,c:art.farbe||(art.aussehen==='auto'?pick(CAR_COLORS):null),lane:Math.random()};
   S.agents.push(a);if(art.laerm){flow[path[0]]+=art.laerm}
   return a;

@@ -107,14 +107,20 @@ function baue(platz,wahl){if(typeof platz==='string'&&ORTE[platz]&&ORTE[platz].b
 // ---------- Befehle für Straßen ----------
 // Die Regeln selbst stehen in REGELN (stadt.js). An Schule und Altstadt gilt Tempo 30 von Anfang an (slow), das ist keine Regel.
 const zebraFelder=new Map();
-function nurStrassen(wo){return felderVon(wo).filter(t=>road[t]===1||road[t]===2)}
-function regelFelder(wo){return felderVon(wo).filter(t=>road[t]>0)}   // Straßen und Brücken
+function nurStrassen(wo){return strassenFelder(wo).filter(t=>road[t]===1||road[t]===2)}
+// Felder für Straßenbefehle: Ein Gebiet ('altstadt', 'grundschule' …) bedeutet die Straßen drumherum.
+function strassenFelder(wo){const out=[];
+  (function add(w){if(Array.isArray(w)){w.forEach(add);return}
+    if(typeof w==='string'&&ORTE[w]&&ORTE[w].art!=='strasse'&&ORTE[w].art!=='bruecke'){out.push(...ORTE[w].strassen);return}
+    out.push(...felderVon(w))})(wo);
+  return [...new Set(out)]}
+function regelFelder(wo){return strassenFelder(wo).filter(t=>road[t]>0)}   // Straßen und Brücken
 function regelVon(t){let r=REGELN.get(t);if(!r){r={arten:{},gruppen:{}};REGELN.set(t,r)}return r}
 function regelAufraeumen(t){const r=REGELN.get(t);if(r&&!Object.keys(r.arten).length&&!Object.keys(r.gruppen).length)REGELN.delete(t)}
 function nachStrassenAenderung(felder){if(felder)felder.forEach(t=>{gesperrt[t]=autoKmh(t)===0?1:0});rerouteAll();drawBG()}
-function regelFehler(t){console.warn('[Straßen] '+t);return t}
+function regelFehler(t){console.warn('[Straßen] '+t);if(typeof zeigeHinweis==='function')zeigeHinweis(t);return t}
 function strassenRegel(wo,arten,kmh){
-  const liste=typeof arten==='string'?[arten]:Array.isArray(arten)?arten:null;
+  let liste=typeof arten==='string'?[arten]:Array.isArray(arten)?arten:null;if(liste)liste=liste.map(artId);
   if(!liste||!liste.length)return regelFehler("Für welche Arten? z. B. 'truck' oder ['car', 'truck']. Es gibt: "+artenText());
   for(const a of liste)if(!FAHRZEUGE[a])return regelFehler('Diese Art gibt es nicht: '+a+'. Es gibt: '+artenText());
   if(typeof kmh!=='number'||!isFinite(kmh)||kmh<0)return regelFehler('km/h muss eine Zahl ab 0 sein (0 = gesperrt).');
@@ -127,7 +133,7 @@ function sperren(wo){return gruppenRegel(wo,'auto',0)}
 function tempo30(wo){return gruppenRegel(wo,'auto',30)}
 function freigeben(wo,art){const f=regelFelder(wo);
   if(art===undefined)f.forEach(t=>REGELN.delete(t));
-  else{if(!FAHRZEUGE[art])return regelFehler('Diese Art gibt es nicht: '+art+'. Es gibt: '+artenText());
+  else{art=artId(art);if(!FAHRZEUGE[art])return regelFehler('Diese Art gibt es nicht: '+art+'. Es gibt: '+artenText());
     const g=FAHRZEUGE[art].nutzt;
     f.forEach(t=>{const r=REGELN.get(t);if(!r)return;
       if(g in r.gruppen){for(const k in FAHRZEUGE)if(k!==art&&FAHRZEUGE[k].nutzt===g&&!(k in r.arten))r.arten[k]=r.gruppen[g];delete r.gruppen[g]}
@@ -137,7 +143,7 @@ function freigeben(wo,art){const f=regelFelder(wo);
 function strassenElement(wo,nutzungen){
   if(!Array.isArray(nutzungen))return regelFehler("Nutzungen bitte als Liste, z. B. ['rad', 'fuss']. Es gibt: "+NUTZUNGEN.join(', '));
   for(const n of nutzungen)if(!NUTZUNGEN.includes(n))return regelFehler('Diese Nutzung gibt es nicht: '+n+'. Es gibt: '+NUTZUNGEN.join(', '));
-  const f=felderVon(wo);if(!f.length)return regelFehler('Dort gibt es keine Felder.');
+  const f=strassenFelder(wo);if(!f.length)return regelFehler('Dort gibt es keine Felder.');
   if(f.some(t=>!road[t]&&ground[t]==='water'))return regelFehler('Auf dem Fluss geht kein Weg. Brücken gibt es nur an den Bauplätzen A–E.');
   let bits=0;nutzungen.forEach(n=>{bits|=NUTZ_BIT[n]});
   for(const t of f){

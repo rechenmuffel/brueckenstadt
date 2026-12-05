@@ -163,6 +163,7 @@ function drawAgents(time){const g=ctx;
     if(aus==='fuss'){g.fillStyle=art.farbe||'#e07a5f';g.beginPath();g.arc(x,y,1.9,0,7);g.fill();ink(g,0.4);g.fillStyle='#ffd8a8';g.beginPath();g.arc(x,y-0.2,1,0,7);g.fill();continue}
     g.save();g.translate(x,y);g.rotate(ang);g.scale(1.35,1.35);
     if(aus==='lkw'){g.fillStyle='rgba(40,40,40,.25)';g.fillRect(-6,-2,13,5.4);rrect(g,-7,-2.9,9.4,5.8,1.2);g.fillStyle='#f3efe6';g.fill();ink(g,0.5);rrect(g,2.8,-2.7,4,5.4,1.2);g.fillStyle=art.farbe||'#f08a24';g.fill();ink(g,0.5)}
+    else if(aus==='liefer'){g.fillStyle='rgba(40,40,40,.22)';g.fillRect(-4.6,-1.8,10,4.8);rrect(g,-5.5,-2.6,7.4,5.2,1);g.fillStyle='#fdfdf8';g.fill();ink(g,0.5);rrect(g,1.9,-2.5,3.4,5,1.4);g.fillStyle=art.farbe||'#3d7cc9';g.fill();ink(g,0.5)}
     else if(aus==='rettung'){rrect(g,-4.5,-2.7,9,5.4,1.8);g.fillStyle='#fff';g.fill();ink(g,0.5);g.fillStyle='#e2574c';g.fillRect(-4,-0.6,8,1.2);g.fillStyle=(Math.floor(time*6)%2)?'#2f6fff':'#ff3b3b';g.fillRect(0.6,-2.6,1.8,5.2)}
     else{g.fillStyle='rgba(40,40,40,.22)';g.fillRect(-3.4,-1.8,8,4.6);rrect(g,-4,-2.6,8,5.2,2);g.fillStyle=a.c||art.farbe||'#e94f37';g.fill();ink(g,0.5);rrect(g,-1.8,-1.7,3.6,3.4,1);g.fillStyle='rgba(255,255,255,.55)';g.fill()}
     g.restore()}}
