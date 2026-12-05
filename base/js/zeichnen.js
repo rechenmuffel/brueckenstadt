@@ -135,7 +135,8 @@ const BESCHRIFTUNGEN=[['Grundschule',17.8,21.6],['Altstadt',17,11.5],['Gewerbege
   ['Dorf',9,34.9],['Auwald',33,38.9],['Wald',45.5,37.6]];
 function paintWorld(g){
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)drawGround(g,x,y);
-  for(const t of roadTiles)if(road[t]!==3)drawRoad(g,t);
+  for(const t of roadTiles){if(road[t]===3)continue;   // Felder mit anderen Nutzungen malt zeichneStrassenElement (orte.js)
+    if(typeof elementAnders==='function'&&elementAnders(t)){try{zeichneStrassenElement(g,t,strassenElementAn(t))}catch(e){console.error('[Straßen] Fehler beim Malen von Feld '+t,e);drawRoad(g,t)}}else drawRoad(g,t)}
   zebra(g,24,19,true);zebra(g,19,21,false);
   const claim=new Uint8Array(N),big=[];
   for(let y=0;y<H-1;y++)for(let x=0;x<W-1;x++){const z=ground[I(x,y)];if(z!=='village')continue;let ok=true;
@@ -151,14 +152,19 @@ function paintWorld(g){
 function agentXY(a){const p=a.path,i=a.i,t0=p[i],t1=p[Math.min(i+1,p.length-1)];
   const x0=(t0%W+.5)*T,y0=(((t0/W)|0)+.5)*T,x1=(t1%W+.5)*T,y1=(((t1/W)|0)+.5)*T;
   let dx=x1-x0,dy=y1-y0;const L=Math.hypot(dx,dy);if(L<1){dx=a.dx||1;dy=a.dy||0}else{dx/=L;dy/=L;a.dx=dx;a.dy=dy}
-  const off=a.type==='bike'?5.8:3.9;return[x0+(x1-x0)*a.fr-dy*off,y0+(y1-y0)*a.fr+dx*off,Math.atan2(dy,dx)]}
+  const art=FAHRZEUGE[a.type];const off=art&&art.nutzt!=='auto'?5.8:3.9;return[x0+(x1-x0)*a.fr-dy*off,y0+(y1-y0)*a.fr+dx*off,Math.atan2(dy,dx)]}
+// Fahrzeuge malen. Das Aussehen kommt aus FAHRZEUGE[art]: zeichne(g, a, x, y, winkel) oder aussehen + farbe/symbol.
 function drawAgents(time){const g=ctx;
-  for(const a of S.agents){const [x,y,ang]=agentXY(a);
-    if(a.type==='bike'){g.fillStyle='#2f8f7f';g.beginPath();g.ellipse(x,y,3,1.8,ang,0,7);g.fill();ink(g,0.4);g.fillStyle='#ffd8a8';g.beginPath();g.arc(x,y,1.5,0,7);g.fill();continue}
+  for(const a of S.agents){const art=FAHRZEUGE[a.type];if(!art)continue;const [x,y,ang]=agentXY(a);
+    if(typeof art.zeichne==='function'){g.save();try{art.zeichne(g,a,x,y,ang)}catch(e){console.warn('[Fahrzeuge] Fehler in zeichne von '+a.type+': '+e.message)}g.restore();continue}
+    const aus=art.aussehen;
+    if(aus==='symbol'){g.font='9px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#000';g.fillText(art.symbol||'?',x,y);continue}
+    if(aus==='rad'){g.fillStyle=art.farbe||'#2f8f7f';g.beginPath();g.ellipse(x,y,3,1.8,ang,0,7);g.fill();ink(g,0.4);g.fillStyle='#ffd8a8';g.beginPath();g.arc(x,y,1.5,0,7);g.fill();continue}
+    if(aus==='fuss'){g.fillStyle=art.farbe||'#e07a5f';g.beginPath();g.arc(x,y,1.9,0,7);g.fill();ink(g,0.4);g.fillStyle='#ffd8a8';g.beginPath();g.arc(x,y-0.2,1,0,7);g.fill();continue}
     g.save();g.translate(x,y);g.rotate(ang);g.scale(1.35,1.35);
-    if(a.type==='truck'){g.fillStyle='rgba(40,40,40,.25)';g.fillRect(-6,-2,13,5.4);rrect(g,-7,-2.9,9.4,5.8,1.2);g.fillStyle='#f3efe6';g.fill();ink(g,0.5);rrect(g,2.8,-2.7,4,5.4,1.2);g.fillStyle='#f08a24';g.fill();ink(g,0.5)}
-    else if(a.type==='amb'){rrect(g,-4.5,-2.7,9,5.4,1.8);g.fillStyle='#fff';g.fill();ink(g,0.5);g.fillStyle='#e2574c';g.fillRect(-4,-0.6,8,1.2);g.fillStyle=(Math.floor(time*6)%2)?'#2f6fff':'#ff3b3b';g.fillRect(0.6,-2.6,1.8,5.2)}
-    else{g.fillStyle='rgba(40,40,40,.22)';g.fillRect(-3.4,-1.8,8,4.6);rrect(g,-4,-2.6,8,5.2,2);g.fillStyle=a.c;g.fill();ink(g,0.5);rrect(g,-1.8,-1.7,3.6,3.4,1);g.fillStyle='rgba(255,255,255,.55)';g.fill()}
+    if(aus==='lkw'){g.fillStyle='rgba(40,40,40,.25)';g.fillRect(-6,-2,13,5.4);rrect(g,-7,-2.9,9.4,5.8,1.2);g.fillStyle='#f3efe6';g.fill();ink(g,0.5);rrect(g,2.8,-2.7,4,5.4,1.2);g.fillStyle=art.farbe||'#f08a24';g.fill();ink(g,0.5)}
+    else if(aus==='rettung'){rrect(g,-4.5,-2.7,9,5.4,1.8);g.fillStyle='#fff';g.fill();ink(g,0.5);g.fillStyle='#e2574c';g.fillRect(-4,-0.6,8,1.2);g.fillStyle=(Math.floor(time*6)%2)?'#2f6fff':'#ff3b3b';g.fillRect(0.6,-2.6,1.8,5.2)}
+    else{g.fillStyle='rgba(40,40,40,.22)';g.fillRect(-3.4,-1.8,8,4.6);rrect(g,-4,-2.6,8,5.2,2);g.fillStyle=a.c||art.farbe||'#e94f37';g.fill();ink(g,0.5);rrect(g,-1.8,-1.7,3.6,3.4,1);g.fillStyle='rgba(255,255,255,.55)';g.fill()}
     g.restore()}}
 function drawLife(time){
   const nat=S.K.nature??100;

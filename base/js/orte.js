@@ -10,7 +10,17 @@
 //   ortAn(feld)             Schlüssel des Ortes an diesem Feld
 //   felderVon(wo)           Liste von Feldern; wo = Ortsname, Feld oder Liste
 //   strassenAn(ort, seite)  Straßenfelder am Ort; seite = 'nord' | 'sued' | 'west' | 'ost' (optional)
-//   tempo30(wo), sperren(wo), freigeben(wo), zebrastreifen(wo)
+//   strassenRegel(wo, arten, kmh)  Regel für Fahrzeugarten: kmh = Höchsttempo, 0 = gesperrt. arten = 'truck' oder ['car', 'truck']
+//   strassenRegelAn(feld)   {truck: 0, car: 30} – welche Regeln dort gelten
+//   sperren(wo)             für alles gesperrt, was die Straße nutzt (Autos, Lastwagen …); Räder und Fußgänger dürfen
+//   tempo30(wo)             30 km/h für alles, was die Straße nutzt
+//   freigeben(wo, art)      Regeln weg; mit art nur die für diese Art
+//   zebrastreifen(wo)
+//   strassenElement(wo, nutzungen)  wer ein Feld nutzen kann: ['auto', 'rad', 'fuss'] in jeder Kombination.
+//                           Auf einem Feld ohne Straße entsteht ein neuer Weg; [] nimmt ihn wieder weg.
+//   strassenElementAn(feld) z. B. ['auto', 'rad', 'fuss']; ohne Straße []
+//   querWeg(ort, richtung)  Felder quer durch die Mitte eines Ortes ('nord-sued' oder 'west-ost'), von Straße zu Straße
+//   linie(a, b)             Felder von Feld a nach Feld b (erst waagrecht, dann senkrecht)
 //   malAufFeld(wo, was)     malt dauerhaft auf Felder; was = Text/Emoji oder function (g, px, py, feld)
 //   wegVonFeld(wo)          löscht, was malAufFeld dort gemalt hat
 //   freiesFeld(wo)          ein noch freies Feld im Ort (zuerst an einer Straße), z. B. für einen Laden
@@ -95,13 +105,82 @@ function baue(platz,wahl){if(typeof platz==='string'&&ORTE[platz]&&ORTE[platz].b
   setOpt(platz,wahl);return true}
 
 // ---------- Befehle für Straßen ----------
-const SLOW_START=slow.slice();          // Tempo 30, das die Stadt von Anfang an hat (an Schule und Altstadt)
-const tempo30Felder=new Set(), zebraFelder=new Map();
+// Die Regeln selbst stehen in REGELN (stadt.js). An Schule und Altstadt gilt Tempo 30 von Anfang an (slow), das ist keine Regel.
+const zebraFelder=new Map();
 function nurStrassen(wo){return felderVon(wo).filter(t=>road[t]===1||road[t]===2)}
-function nachStrassenAenderung(){rerouteAll();drawBG()}
-function tempo30(wo){nurStrassen(wo).forEach(t=>{slow[t]=1;tempo30Felder.add(t)});nachStrassenAenderung()}
-function sperren(wo){nurStrassen(wo).forEach(t=>{gesperrt[t]=1});nachStrassenAenderung()}
-function freigeben(wo){nurStrassen(wo).forEach(t=>{gesperrt[t]=0;slow[t]=SLOW_START[t];tempo30Felder.delete(t)});nachStrassenAenderung()}
+function regelFelder(wo){return felderVon(wo).filter(t=>road[t]>0)}   // Straßen und Brücken
+function regelVon(t){let r=REGELN.get(t);if(!r){r={arten:{},gruppen:{}};REGELN.set(t,r)}return r}
+function regelAufraeumen(t){const r=REGELN.get(t);if(r&&!Object.keys(r.arten).length&&!Object.keys(r.gruppen).length)REGELN.delete(t)}
+function nachStrassenAenderung(felder){if(felder)felder.forEach(t=>{gesperrt[t]=autoKmh(t)===0?1:0});rerouteAll();drawBG()}
+function regelFehler(t){console.warn('[Straßen] '+t);return t}
+function strassenRegel(wo,arten,kmh){
+  const liste=typeof arten==='string'?[arten]:Array.isArray(arten)?arten:null;
+  if(!liste||!liste.length)return regelFehler("Für welche Arten? z. B. 'truck' oder ['car', 'truck']. Es gibt: "+artenText());
+  for(const a of liste)if(!FAHRZEUGE[a])return regelFehler('Diese Art gibt es nicht: '+a+'. Es gibt: '+artenText());
+  if(typeof kmh!=='number'||!isFinite(kmh)||kmh<0)return regelFehler('km/h muss eine Zahl ab 0 sein (0 = gesperrt).');
+  const f=regelFelder(wo);if(!f.length)return regelFehler('Dort gibt es keine Straße.');
+  f.forEach(t=>{const r=regelVon(t);liste.forEach(a=>{r.arten[a]=kmh})});
+  nachStrassenAenderung(f);return f.length}
+// Regel für alle Arten, die eine Nutzung haben (auch für später angelegte Arten)
+function gruppenRegel(wo,nutzt,kmh){const f=regelFelder(wo);f.forEach(t=>{regelVon(t).gruppen[nutzt]=kmh});nachStrassenAenderung(f);return f.length}
+function sperren(wo){return gruppenRegel(wo,'auto',0)}
+function tempo30(wo){return gruppenRegel(wo,'auto',30)}
+function freigeben(wo,art){const f=regelFelder(wo);
+  if(art===undefined)f.forEach(t=>REGELN.delete(t));
+  else{if(!FAHRZEUGE[art])return regelFehler('Diese Art gibt es nicht: '+art+'. Es gibt: '+artenText());
+    const g=FAHRZEUGE[art].nutzt;
+    f.forEach(t=>{const r=REGELN.get(t);if(!r)return;
+      if(g in r.gruppen){for(const k in FAHRZEUGE)if(k!==art&&FAHRZEUGE[k].nutzt===g&&!(k in r.arten))r.arten[k]=r.gruppen[g];delete r.gruppen[g]}
+      delete r.arten[art];regelAufraeumen(t)})}
+  nachStrassenAenderung(f);return f.length}
+// ---------- Straßenelemente (auto, rad, fuss) ----------
+function strassenElement(wo,nutzungen){
+  if(!Array.isArray(nutzungen))return regelFehler("Nutzungen bitte als Liste, z. B. ['rad', 'fuss']. Es gibt: "+NUTZUNGEN.join(', '));
+  for(const n of nutzungen)if(!NUTZUNGEN.includes(n))return regelFehler('Diese Nutzung gibt es nicht: '+n+'. Es gibt: '+NUTZUNGEN.join(', '));
+  const f=felderVon(wo);if(!f.length)return regelFehler('Dort gibt es keine Felder.');
+  if(f.some(t=>!road[t]&&ground[t]==='water'))return regelFehler('Auf dem Fluss geht kein Weg. Brücken gibt es nur an den Bauplätzen A–E.');
+  let bits=0;nutzungen.forEach(n=>{bits|=NUTZ_BIT[n]});
+  for(const t of f){
+    if(!road[t]){if(bits){wegAnlegen(t);ELEMENTE.set(t,bits)}continue}
+    if(road[t]===4&&!bits){wegEntfernen(t);continue}
+    if(road[t]!==3&&bits===7)ELEMENTE.delete(t);else ELEMENTE.set(t,bits)}
+  S.agents=S.agents.filter(a=>road[a.path[a.i]]);   // wer auf einem weggenommenen Weg stand, ist weg
+  nachStrassenAenderung(f);return f.length}
+function strassenElementAn(t){const b=elementBits(t);return NUTZUNGEN.filter(n=>b&NUTZ_BIT[n])}
+// Aussehen eines Feldes, dessen Nutzungen anders sind als bei einer normalen Straße. Darf von außen ersetzt werden.
+//   mit Autos: Straße, dazu ein kleines Schild mit den erlaubten Symbolen; ohne Autos: heller Weg (Rad: grüne Linie, Fuß: Punkte)
+function zeichneStrassenElement(g,t,n){const x=t%W,y=(t/W)|0,px=x*T,py=y*T;
+  if(n.includes('auto')){drawRoad(g,t);
+    if(n.length<3&&(x+y)%3===0){const sym=n.map(k=>({auto:'🚗',rad:'🚲',fuss:'🚶'})[k]).join('');
+      g.fillStyle='#2f6fbf';rrect(g,px+1.5,py+4,T-3,8,2);g.fill();ink(g,0.6);
+      g.font='5px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.fillText(sym,px+T/2,py+8.3)}
+    return}
+  if(!n.length){drawRoad(g,t);g.fillStyle='rgba(120,120,120,.55)';g.fillRect(px,py,T,T);return}
+  const R=(xx,yy)=>inb(xx,yy)&&road[I(xx,yy)]>0;
+  g.fillStyle=n.includes('rad')?'#e8dbbb':'#efe6cf';
+  const m=3.5;g.fillRect(px+m,py+m,T-2*m,T-2*m);
+  if(R(x,y-1))g.fillRect(px+m,py,T-2*m,m);if(R(x,y+1))g.fillRect(px+m,py+T-m,T-2*m,m);
+  if(R(x-1,y))g.fillRect(px,py+m,m,T-2*m);if(R(x+1,y))g.fillRect(px+T-m,py+m,m,T-2*m);
+  const cx=px+T/2,cy=py+T/2;
+  if(n.includes('rad')){g.strokeStyle='#3e9e5a';g.lineWidth=1.2;g.setLineDash([2.5,2]);
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])if(R(x+dx,y+dy)){g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+dx*T/2,cy+dy*T/2);g.stroke()}
+    g.setLineDash([])}
+  if(n.includes('fuss')&&!n.includes('rad')){g.fillStyle='#b59b72';g.beginPath();g.arc(cx-2,cy-1.5,0.9,0,7);g.arc(cx+2,cy+1.5,0.9,0,7);g.fill()}}
+// Felder für neue Wege
+function linie(a,b){if(!istFeld(a)||!istFeld(b)){regelFehler('linie braucht zwei Felder, z. B. linie(feld(3, 4), feld(9, 4)).');return[]}
+  const p=xy(a),q=xy(b),out=[];const sx=Math.sign(q.x-p.x),sy=Math.sign(q.y-p.y);
+  for(let x=p.x;;x+=sx){out.push(I(x,p.y));if(x===q.x)break}
+  if(sy)for(let y=p.y+sy;;y+=sy){out.push(I(q.x,y));if(y===q.y)break}
+  return out}
+function querWeg(ort,richtung){const o=ORTE[ort];if(!o){regelFehler('Diesen Ort gibt es nicht: '+ort+'. Es gibt: '+Object.keys(ORTE).join(', '));return[]}
+  const ns=richtung!=='west-ost',R=o.rand,out=[];
+  if(ns){for(let y=R.y1;y<=R.y2;y++){const t=I(o.mitte.x,y);if(ORT_VON[t]===ort)out.push(t)}}
+  else{for(let x=R.x1;x<=R.x2;x++){const t=I(x,o.mitte.y);if(ORT_VON[t]===ort)out.push(t)}}
+  return out}
+function elementAnders(t){return road[t]===4||ELEMENTE.has(t)}
+
+function strassenRegelAn(t){const out={};if(!REGELN.has(t))return out;
+  for(const a in FAHRZEUGE){const k=regelKmh(t,a);if(k!==Infinity)out[a]=k}return out}
 function zebrastreifen(a,b){const liste=typeof b==='number'?[feld(a,b)]:nurStrassen(a);let n=0;
   for(const t of liste){if(t===null||!road[t]||road[t]===3)continue;const {x,y}=xy(t);
     zebraFelder.set(t,!!((inb(x,y-1)&&road[I(x,y-1)])||(inb(x,y+1)&&road[I(x,y+1)])));n++}
@@ -120,16 +199,28 @@ function freiesFeld(wo){const belegt=new Set(GEMALT.keys());
   const anStrasse=frei.filter(t=>{const x=t%W,y=(t/W)|0;return [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>inb(x+dx,y+dy)&&road[I(x+dx,y+dy)]===1)});
   const l=anStrasse.length?anStrasse:frei;return l[Math.floor(Math.random()*l.length)]}
 
+// Schild für die Regeln auf einem Feld. r = strassenRegelAn(t). Darf von außen ersetzt werden.
+//   alles mit Straße gesperrt → rot-weiße Schranke; eine Art gesperrt → ihr Symbol, durchgestrichen; Tempo → Zahl im roten Kreis
+function zeichneStrassenRegel(g,t,r){const x=t%W,y=(t/W)|0,px=x*T,py=y*T;
+  const auto=Object.keys(FAHRZEUGE).filter(a=>FAHRZEUGE[a].nutzt==='auto');
+  if(auto.length&&auto.every(a=>r[a]===0)){
+    for(let i=0;i<4;i++){g.fillStyle=i%2?'#fff':'#d4553d';g.fillRect(px+2+i*3,py+5,3,6)}
+    g.lineWidth=1;g.strokeStyle=INK;g.strokeRect(px+2,py+5,12,6);return}
+  const zu=Object.keys(r).filter(a=>r[a]===0),tempo=Object.keys(r).filter(a=>r[a]>0).map(a=>r[a]);
+  if(tempo.length){g.fillStyle='rgba(214,120,80,.28)';g.fillRect(px,py,T,T)}
+  if((x+y)%3!==0)return;
+  const cx=px+T/2,cy=py+T/2;
+  g.beginPath();g.arc(cx,cy,5.4,0,7);g.fillStyle='#fff';g.fill();g.lineWidth=1.6;g.strokeStyle='#d4553d';g.stroke();
+  g.textAlign='center';g.textBaseline='middle';
+  if(zu.length){const a=FAHRZEUGE[zu[0]];g.font='6px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';g.fillStyle='#000';g.fillText(a.symbol||'?',cx,cy+0.4);
+    g.beginPath();g.moveTo(cx-3.8,cy-3.8);g.lineTo(cx+3.8,cy+3.8);g.lineWidth=1.3;g.strokeStyle='#d4553d';g.stroke()}
+  else{g.fillStyle='#000';g.font='700 6px Fredoka, "Trebuchet MS", sans-serif';g.fillText(String(Math.round(Math.min(...tempo))),cx,cy+0.3)}}
+
 // Wird von paintWorld nach den großen Gebäuden, aber vor Brücken und Beschriftungen aufgerufen
 function zeichneStrassenZeichen(g){
   for(const [t,senkrecht] of zebraFelder)zebra(g,t%W,(t/W)|0,senkrecht);
-  for(const t of tempo30Felder){if(gesperrt[t])continue;const x=t%W,y=(t/W)|0;
-    g.fillStyle='rgba(214,120,80,.28)';g.fillRect(x*T,y*T,T,T);
-    if((x+y)%3===0){g.beginPath();g.arc(x*T+T/2,y*T+T/2,5.2,0,7);g.fillStyle='#fff';g.fill();g.lineWidth=1.6;g.strokeStyle='#d4553d';g.stroke();
-      g.fillStyle='#000';g.font='700 6px Fredoka, "Trebuchet MS", sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('30',x*T+T/2,y*T+T/2+0.3)}}
-  for(let t=0;t<N;t++){if(!gesperrt[t])continue;const x=t%W,y=(t/W)|0;
-    for(let i=0;i<4;i++){g.fillStyle=i%2?'#fff':'#d4553d';g.fillRect(x*T+2+i*3,y*T+5,3,6)}
-    g.lineWidth=1;g.strokeStyle=INK;g.strokeRect(x*T+2,y*T+5,12,6)}
+  for(const t of REGELN.keys()){const r=strassenRegelAn(t);if(!Object.keys(r).length)continue;
+    g.save();try{zeichneStrassenRegel(g,t,r)}catch(e){console.error('[Straßen] Fehler beim Malen des Schildes auf Feld '+t,e)}g.restore()}
   for(const [t,liste] of GEMALT){const x=t%W,y=(t/W)|0;
     for(const was of liste){g.save();
       try{if(typeof was==='function')was(g,x*T,y*T,t);

@@ -10,10 +10,10 @@ const RL=new Int16Array(H),RR=new Int16Array(H);
 for(let y=0;y<H;y++){const cx=31+Math.round(2*Math.sin(y/5+0.5));let L,R;
   if(y<=9){L=cx-2;R=cx+1}else if(y>=19&&y<=23){L=cx-1;R=cx}else{L=cx-1;R=cx+1}RL[y]=L;RR[y]=R;}
 const ground=new Array(N).fill('grass');
-const road=new Uint8Array(N);      // 0 keine, 1 Straße, 2 Landstraße, 3 Brücke
+const road=new Uint8Array(N);      // 0 keine, 1 Straße, 2 Landstraße, 3 Brücke, 4 gebauter Weg (strassenElement)
 const site=new Int8Array(N).fill(-1);
 const slow=new Uint8Array(N);      // Tempo 30
-const gesperrt=new Uint8Array(N);  // für Autos gesperrte Straßenfelder (sperren() in orte.js)
+const gesperrt=new Uint8Array(N);  // 1 = für Autos gesperrt (nur zum Nachschauen; die Regeln stehen in REGELN)
 const onAue=new Uint8Array(N);
 const nearSchool=new Uint8Array(N), nearOld=new Uint8Array(N);
 function inb(x,y){return x>=0&&y>=0&&x<W&&y<H}
@@ -97,10 +97,89 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 function stOf(t){return S.cfg[SITES[site[t]].id]}
 function carOpenSt(st){return st==='car'||st==='old'||st==='new'}
 function bikeOpenSt(st){return st!=='none'&&st!=='closed'}
-function passCar(t){if(!road[t])return false;if(gesperrt[t])return false;if(S.flood&&onAue[t])return false;if(road[t]===3)return carOpenSt(stOf(t));return true}
-function passBike(t){if(!road[t])return false;if(S.flood&&onAue[t])return false;if(road[t]===3)return bikeOpenSt(stOf(t));return true}
+
+// ---------- Fahrzeugarten ----------
+// Jede Art hat:  name, nutzt ('auto' = Straße, 'rad' = Radnetz, 'fuss' = Fußnetz), tempo (Höchsttempo in km/h),
+//   platz, laerm, co2 (im Vergleich zum Auto: Auto = 1), faktor (nur 'auto': Tempo im Vergleich zum Auto),
+//   mindestens (nur 'auto': so schnell auch im Stau), schwer (zählt als Lastwagen auf der Steinbrücke),
+//   misst ('fahrzeit' | 'rettung' | 'lkw': welcher Messwert die Fahrzeit bekommt),
+//   aussehen ('auto' | 'lkw' | 'rettung' | 'rad' | 'fuss' | 'symbol'), farbe, symbol, zeichne(g, a, x, y, winkel).
+// Neue Arten: fahrzeugArt(id, werte) – weiter unten. Löschen: fahrzeugArtLoeschen(id).
+const KMH=2.2/30;                       // Felder pro Sekunde je km/h: Tempo 30 = 2,2 Felder/s
+const NUTZUNGEN=['auto','rad','fuss'];
+const FAHRZEUGE={
+  car:{name:'Auto',nutzt:'auto',tempo:100,faktor:1,platz:1,laerm:1,co2:1,misst:'fahrzeit',aussehen:'auto',symbol:'🚗'},
+  truck:{name:'Lastwagen',nutzt:'auto',tempo:100,faktor:0.85,platz:2,laerm:2,co2:3,schwer:true,misst:'lkw',aussehen:'lkw',symbol:'🚚'},
+  lieferwagen:{name:'Lieferwagen',nutzt:'auto',tempo:100,faktor:0.85,platz:2,laerm:2,co2:3,schwer:true,aussehen:'lkw',symbol:'🚐'},
+  amb:{name:'Krankenwagen',nutzt:'auto',tempo:100,faktor:1.25,mindestens:0.45,platz:1,laerm:1,co2:1,misst:'rettung',aussehen:'rettung',symbol:'🚑'},
+  bike:{name:'Fahrrad',nutzt:'rad',tempo:15,platz:0,laerm:0,co2:0,aussehen:'rad',farbe:'#2f8f7f',symbol:'🚲'},
+  fussgaenger:{name:'Fußgänger',nutzt:'fuss',tempo:5,platz:0,laerm:0,co2:0,aussehen:'fuss',farbe:'#e07a5f',symbol:'🚶',geschuetzt:true},
+};
+const ART_STANDARD={
+  auto:{tempo:50,faktor:1,platz:1,laerm:1,co2:1,aussehen:'auto'},
+  rad:{tempo:15,platz:0,laerm:0,co2:0,aussehen:'rad'},
+  fuss:{tempo:5,platz:0,laerm:0,co2:0,aussehen:'fuss'},
+};
+function artFehler(t){console.warn('[Fahrzeuge] '+t);return t}
+function artenText(){return Object.keys(FAHRZEUGE).join(', ')}
+function fahrzeugArt(id,werte){
+  if(typeof id!=='string'||!/^[A-Za-z][A-Za-z0-9_-]*$/.test(id))return artFehler("Die Art braucht einen kurzen Namen aus Buchstaben, z. B. 'eroller'.");
+  if(!werte||typeof werte!=='object'||Array.isArray(werte))return artFehler("Die Werte gehören in { … }, z. B. { name: 'E-Roller', wie: 'bike' }.");
+  if(werte.wie!==undefined&&!FAHRZEUGE[werte.wie])return artFehler('Diese Vorlage gibt es nicht: '+werte.wie+'. Es gibt: '+artenText());
+  if(werte.nutzt!==undefined&&!NUTZUNGEN.includes(werte.nutzt))return artFehler('nutzt geht nur mit: '+NUTZUNGEN.join(', '));
+  for(const k of ['tempo','faktor','platz','laerm','co2','mindestens'])
+    if(werte[k]!==undefined&&!(typeof werte[k]==='number'&&isFinite(werte[k])&&werte[k]>=0&&(k!=='tempo'||werte[k]>0)))
+      return artFehler(k+' muss eine Zahl ab 0 sein'+(k==='tempo'?' (größer als 0)':'')+'.');
+  if(werte.zeichne!==undefined&&typeof werte.zeichne!=='function')return artFehler('zeichne muss eine Funktion sein.');
+  let art=FAHRZEUGE[id];const alt=art?art.nutzt:null;
+  if(!art){const vorlage=werte.wie?FAHRZEUGE[werte.wie]:ART_STANDARD[werte.nutzt||'auto'];art={};
+    for(const k in vorlage)if(k!=='geschuetzt'&&k!=='zeichne')art[k]=vorlage[k];
+    if(!werte.wie)art.nutzt=werte.nutzt||'auto';
+    art.name=id;FAHRZEUGE[id]=art;
+    if(werte.symbol!==undefined&&werte.aussehen===undefined)art.aussehen='symbol'}
+  for(const k in werte)if(k!=='wie')art[k]=werte[k];
+  S.bikeCache.clear();if(alt&&alt!==art.nutzt)rerouteAll();
+  return art}
+function fahrzeugArtLoeschen(id){
+  if(typeof id!=='string'||!FAHRZEUGE[id])return artFehler('Diese Art gibt es nicht: '+id+'. Es gibt: '+artenText());
+  if(FAHRZEUGE[id].geschuetzt)return artFehler(FAHRZEUGE[id].name+' kann man nicht löschen.');
+  delete FAHRZEUGE[id];
+  S.agents=S.agents.filter(a=>a.type!==id);
+  TRIPS.forEach(t=>{if(t.art===id)delete t.art});     // diese Fahrten wählen wieder selbst (Auto oder Rad)
+  for(const [t,r] of REGELN){delete r.arten[id];if(!Object.keys(r.arten).length&&!Object.keys(r.gruppen).length)REGELN.delete(t)}
+  S.bikeCache.clear();return true}
+
+// ---------- Straßenregeln ----------
+// REGELN: Feld -> {arten: {art: kmh}, gruppen: {auto: kmh}}. 0 = gesperrt. Eine Regel für eine Art geht vor der Gruppe.
+// Die Befehle dazu (strassenRegel, sperren, tempo30, freigeben) stehen in orte.js.
+const REGELN=new Map();
+function regelKmh(t,art){const r=REGELN.get(t);if(!r)return Infinity;if(art in r.arten)return r.arten[art];
+  const a=FAHRZEUGE[art];if(a&&a.nutzt in r.gruppen)return r.gruppen[a.nutzt];return Infinity}
+// ---------- Straßenelemente: wer kann ein Feld überhaupt nutzen? ----------
+// Bits: auto 1, rad 2, fuss 4. Normale Straßen haben alle drei, Brücken je nach Wahl am Bauplatz.
+// ELEMENTE: Feld -> Bits, nur wo es anders ist (strassenElement in orte.js). Auf Brücken kann es nur einschränken.
+const NUTZ_BIT={auto:1,rad:2,fuss:4};
+const ELEMENTE=new Map();
+function elementBits(t){if(!road[t])return 0;
+  let b=7;if(road[t]===3){const st=stOf(t);b=(carOpenSt(st)?1:0)|(bikeOpenSt(st)?6:0)}
+  if(ELEMENTE.has(t))b=road[t]===3?b&ELEMENTE.get(t):ELEMENTE.get(t);return b}
+// Ist das Feld für diese Nutzung da? (Element erlaubt es, kein Hochwasser)
+function netzOffen(t,nutzt){if(!road[t])return false;if(S.flood&&onAue[t])return false;return (elementBits(t)&NUTZ_BIT[nutzt])>0}
+// Neuen Weg auf einem Feld ohne Straße anlegen bzw. wieder wegnehmen (Boden bleibt, wie er war)
+function wegAnlegen(t){if(road[t])return;road[t]=4;roadTiles.push(t);onAue[t]=ground[t]==='aue'?1:0;
+  const x=t%W,y=(t/W)|0;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){if(!inb(x+dx,y+dy))continue;const n=I(x+dx,y+dy);if(road[n]){nbr[t].push(n);nbr[n].push(t)}}}
+function wegEntfernen(t){if(road[t]!==4)return;road[t]=0;ELEMENTE.delete(t);REGELN.delete(t);
+  const i=roadTiles.indexOf(t);if(i>=0)roadTiles.splice(i,1);for(const n of nbr[t])nbr[n]=nbr[n].filter(m=>m!==t);nbr[t]=[];
+  occ[t]=rEMA[t]=flow[t]=truckFlow[t]=0}
+function darfFahren(art,t){const a=FAHRZEUGE[art];return !!a&&netzOffen(t,a.nutzt)&&regelKmh(t,art)!==0}
+function autoKmh(t){if(FAHRZEUGE.car)return regelKmh(t,'car');const r=REGELN.get(t);return r&&('auto' in r.gruppen)?r.gruppen.auto:Infinity}
+function passCar(t){return netzOffen(t,'auto')&&autoKmh(t)!==0}
+function passBike(t){return FAHRZEUGE.bike?darfFahren('bike',t):netzOffen(t,'rad')}
 function baseSpeed(t){if(road[t]===3){const st=stOf(t);return st==='old'?2.2:3.4}if(road[t]===2)return 4;if(slow[t])return 2.2;return 3}
-function capOf(t){if(road[t]===3){const st=stOf(t);return st==='old'?1.3:st==='new'?3.4:2.6}if(road[t]===2)return 3.2;if(slow[t])return 1.8;return 2.6}
+// Tempo (Felder/s) einer Art auf einem Feld, ohne Stau
+function tempoAuf(t,art){const a=FAHRZEUGE[art];let v=Math.min(a.tempo,regelKmh(t,art))*KMH;if(a.nutzt==='auto')v=Math.min(v,baseSpeed(t));return v}
+function capOf(t){if(road[t]===3){const st=stOf(t);return st==='old'?1.3:st==='new'?3.4:2.6}if(road[t]===2)return 3.2;
+  if(slow[t])return 1.8;const k=REGELN.size?autoKmh(t):Infinity;if(k>0&&k<=30)return 1.8;return 2.6}
 function fOf(r){return r<0.7?1:Math.max(0.2,1-(r-0.7)*0.85)}
 
 // Wegsuche (Dijkstra)
@@ -109,32 +188,39 @@ let hk=new Float64Array(4096),hv=new Int32Array(4096),hn=0;
 function hpush(k,v){if(hn>=hk.length){const a=new Float64Array(hk.length*2);a.set(hk);hk=a;const b=new Int32Array(hv.length*2);b.set(hv);hv=b}
   let i=hn++;while(i>0){const p=(i-1)>>1;if(hk[p]<=k)break;hk[i]=hk[p];hv[i]=hv[p];i=p}hk[i]=k;hv[i]=v}
 function hpop(){const v=hv[0];hn--;if(hn>0){const k=hk[hn],x=hv[hn];let i=0;for(;;){let c=2*i+1;if(c>=hn)break;if(c+1<hn&&hk[c+1]<hk[c])c++;if(hk[c]>=k)break;hk[i]=hk[c];hv[i]=hv[c];i=c}hk[i]=k;hv[i]=x}return v}
-function route(src,dst,bike){
-  if(src===dst)return null;
-  const pass=bike?passBike:passCar;if(!pass(src)||!pass(dst))return null;
+// route(von, nach, art): Weg für diese Fahrzeugart. Wie früher geht auch true (= Rad) und false (= Auto).
+function artVon(w){return w===true?'bike':(w===false||w===undefined||w===null)?'car':w}
+function route(src,dst,wer){
+  const art=artVon(wer),a=FAHRZEUGE[art];
+  if(src===dst||!a)return null;
+  if(!darfFahren(art,src)||!darfFahren(art,dst))return null;
+  const auto=a.nutzt==='auto';
   dist.fill(Infinity);prev.fill(-1);hn=0;dist[src]=0;hpush(0,src);
   while(hn){const u=hpop();if(u===dst)break;const du=dist[u];
-    for(const n of nbr[u]){if(!pass(n))continue;const c=bike?(road[n]===3&&carOpenSt(stOf(n))?2.5:1):1/(baseSpeed(n)*fOf(rEMA[n]));const nd=du+c;if(nd<dist[n]){dist[n]=nd;prev[n]=u;hpush(nd,n)}}}
+    for(const n of nbr[u]){if(!darfFahren(art,n))continue;const c=auto?1/(tempoAuf(n,art)*fOf(rEMA[n])):(road[n]===3&&carOpenSt(stOf(n))?2.5:1);const nd=du+c;if(nd<dist[n]){dist[n]=nd;prev[n]=u;hpush(nd,n)}}}
   if(dist[dst]===Infinity)return null;
   const p=[];for(let u=dst;u!==-1;u=prev[u])p.push(u);p.reverse();return p;
 }
-function bikeRoute(o,d){const key=o*N+d;if(S.bikeCache.has(key))return S.bikeCache.get(key);const p=route(o,d,true);S.bikeCache.set(key,p);return p}
+function bikeRoute(o,d){const key=o*N+d;if(S.bikeCache.has(key))return S.bikeCache.get(key);const p=route(o,d,'bike');S.bikeCache.set(key,p);return p}
 
-// Fahrten
+// Fahrten. p = Anteil, to = Ziel (G), bike = wie gern mit dem Rad. art = feste Fahrzeugart (sonst wählen die Menschen Auto oder Rad).
 const TRIPS=[
   {k:'pendel',p:0.25,to:'ind',bike:0.25},
   {k:'mall',p:0.15,to:'mall',bike:0.3},
   {k:'altstadt',p:0.11,to:'old',bike:0.5},
   {k:'schule',p:0.17,to:'school',bike:0.85},
   {k:'kh',p:0.06,to:'hosp',bike:0.15},
-  {k:'transit',p:0.14,truck:true},
-  {k:'liefer',p:0.12,truck:true},
+  {k:'transit',p:0.14,art:'truck'},
+  {k:'liefer',p:0.12,art:'lieferwagen'},
 ];
 function home(){const r=Math.random();return r<0.5?pick(G.resW):r<0.88?pick(G.resE):pick(G.village)}
 function ema(o,v,a){return o+(v-o)*a}
+// Schickt ein Fahrzeug los. Gibt das Fahrzeug zurück, oder null (keine Art, kein Weg).
 function spawnAgent(path,type,kind){
-  const a={id:S.uid++,path,i:0,fr:0,type,kind,t0:S.time,c:type==='car'?pick(CAR_COLORS):null,lane:Math.random()};
-  S.agents.push(a);const w=type==='truck'?2:type==='bike'?0:1;if(w){flow[path[0]]+=w}
+  const art=FAHRZEUGE[type];if(!art||!path||!path.length)return null;
+  const a={id:S.uid++,path,i:0,fr:0,type,kind,t0:S.time,c:art.farbe||(art.aussehen==='auto'?pick(CAR_COLORS):null),lane:Math.random()};
+  S.agents.push(a);if(art.laerm){flow[path[0]]+=art.laerm}
+  return a;
 }
 const CAR_COLORS=['#e94f37','#f6bd60','#3d5a80','#f7f7f2','#2a9d8f','#8f5fd6','#f28482','#2b2d33','#4d9de0','#e2c044'];
 function spawnTrip(){
@@ -146,31 +232,32 @@ function spawnTrip(){
   else{o=home();d=pick(G[tp.to])}
   if(Math.random()<0.5){const x=o;o=d;d=x}
   if(o===d)return;
-  if(tp.truck){const p=route(o,d,false);S.M.unreach=ema(S.M.unreach,p?0:1,0.03);if(p)spawnAgent(p,'truck',tp.k);return}
+  if(tp.art&&FAHRZEUGE[tp.art]){const p=route(o,d,tp.art);S.M.unreach=ema(S.M.unreach,p?0:1,0.03);if(p)spawnAgent(p,tp.art,tp.k);return}
+  const gern=tp.bike||0;
   const bp=bikeRoute(o,d);const bd=bp?bp.length-1:Infinity;
   const cp=route(o,d,false);
   S.M.unreach=ema(S.M.unreach,(cp||(bp&&bd<55))?0:1,0.03);
   // Radwege über Autobrücken sind unsicher: dann fahren weniger Menschen Rad
   let mixed=false;if(bp)for(const t of bp)if(road[t]===3&&carOpenSt(stOf(t))){mixed=true;break}
-  let pb=bp?tp.bike*clamp((50-bd)/26,0,1)*(mixed?0.3:1):0;
-  if(bp&&cp)pb+=0.35*clamp((cp.length-1-bd)/12,0,1)*Math.min(1,tp.bike*2);
+  let pb=bp?gern*clamp((50-bd)/26,0,1)*(mixed?0.3:1):0;
+  if(bp&&cp)pb+=0.35*clamp((cp.length-1-bd)/12,0,1)*Math.min(1,gern*2);
   if(!cp)pb=bp&&bd<55?0.6:0;
   if(bp&&Math.random()<pb){spawnAgent(bp,'bike',tp.k);S.M.bike=ema(S.M.bike,100,0.02);return}
   if(cp){spawnAgent(cp,'car',tp.k);S.M.bike=ema(S.M.bike,0,0.02)}
 }
-function spawnAmb(){const o=Math.random()<0.75?pick(G.resW.concat(G.village)):pick(G.resE);const d=pick(G.hosp);const p=route(o,d,false);if(p)spawnAgent(p,'amb','amb');else S.M.amb=ema(S.M.amb,25,0.4)}
+function spawnAmb(){if(!FAHRZEUGE.amb)return;const o=Math.random()<0.75?pick(G.resW.concat(G.village)):pick(G.resE);const d=pick(G.hosp);const p=route(o,d,'amb');if(p)spawnAgent(p,'amb','amb');else S.M.amb=ema(S.M.amb,25,0.4)}
 
 function curTile(a){return a.fr<0.5?a.path[a.i]:a.path[Math.min(a.i+1,a.path.length-1)]}
 function rerouteAll(){
   S.bikeCache.clear();
   const keep=[];
   for(const a of S.agents){
-    const bike=a.type==='bike';const pass=bike?passBike:passCar;
-    let ok=true;for(let j=a.i;j<a.path.length;j++)if(!pass(a.path[j])){ok=false;break}
-    if(ok&&bike){keep.push(a);continue}
+    const art=FAHRZEUGE[a.type];if(!art)continue;
+    let ok=true;for(let j=a.i;j<a.path.length;j++)if(!darfFahren(a.type,a.path[j])){ok=false;break}
+    if(ok&&art.nutzt!=='auto'){keep.push(a);continue}
     const from=a.path[a.i],to=a.path[a.path.length-1];
-    if(!pass(from))continue;
-    const p=route(from,to,bike);if(!p)continue;
+    if(!darfFahren(a.type,from))continue;
+    const p=route(from,to,a.type);if(!p)continue;
     a.path=p;a.i=0;if(p.length<2)continue;keep.push(a);
   }
   S.agents=keep;
@@ -180,7 +267,7 @@ function step(dt){
   S.time+=dt;
   // Belegung
   occ.fill(0);
-  for(const a of S.agents){if(a.type==='bike')continue;occ[curTile(a)]+=a.type==='truck'?2:1}
+  for(const a of S.agents){const art=FAHRZEUGE[a.type];if(art&&art.platz)occ[curTile(a)]+=art.platz}
   const k=dt/3,dec=Math.exp(-dt/TAU);
   for(const t of roadTiles){rEMA[t]+=(occ[t]/capOf(t)-rEMA[t])*k;flow[t]*=dec;truckFlow[t]*=dec}
   // Erzeugen
@@ -190,21 +277,22 @@ function step(dt){
   // Bewegen
   let moved=0;const keep=[];
   for(const a of S.agents){
-    let spd;
-    if(a.type==='bike')spd=2;
-    else{const t=a.path[a.i],tn=a.path[Math.min(a.i+1,a.path.length-1)];
+    const art=FAHRZEUGE[a.type];if(!art)continue;
+    let spd;const t=a.path[a.i];
+    if(art.nutzt!=='auto')spd=tempoAuf(t,a.type);
+    else{const tn=a.path[Math.min(a.i+1,a.path.length-1)];
       const r=Math.max(occ[t]/capOf(t),occ[tn]/capOf(tn));let f=fOf(r);
-      if(a.type==='amb')f=Math.max(f,0.45);
-      spd=baseSpeed(t)*f*(a.type==='truck'?0.85:a.type==='amb'?1.25:1);
-      moved+=(0.8+0.35*spd)*(a.type==='truck'?3:1);}
+      if(art.mindestens)f=Math.max(f,art.mindestens);
+      spd=tempoAuf(t,a.type)*f*(art.faktor||1);}
+    if(art.co2)moved+=(0.8+0.35*spd)*art.co2;
     a.fr+=spd*dt;
-    while(a.fr>=1&&a.i<a.path.length-1){a.fr-=1;a.i++;const t=a.path[a.i];
-      if(a.type==='truck'){flow[t]+=2;truckFlow[t]+=1}else if(a.type!=='bike')flow[t]+=1}
+    while(a.fr>=1&&a.i<a.path.length-1){a.fr-=1;a.i++;const t2=a.path[a.i];
+      if(art.laerm)flow[t2]+=art.laerm;if(art.schwer)truckFlow[t2]+=1}
     if(a.i>=a.path.length-1){
       const dtm=(S.time-a.t0)*0.5;
-      if(a.type==='car')S.M.trip=ema(S.M.trip,dtm,0.03);
-      else if(a.type==='amb')S.M.amb=ema(S.M.amb,dtm,0.4);
-      else if(a.type==='truck'&&a.kind==='transit')S.M.truck=ema(S.M.truck,dtm,0.12);
+      if(art.misst==='fahrzeit')S.M.trip=ema(S.M.trip,dtm,0.03);
+      else if(art.misst==='rettung')S.M.amb=ema(S.M.amb,dtm,0.4);
+      else if(art.misst==='lkw')S.M.truck=ema(S.M.truck,dtm,0.12);
       continue;}
     keep.push(a);
   }
@@ -238,7 +326,7 @@ function computeMetrics(){
   K.school=sch/schN*120;K.old=old/oldN*120;K.btruck=btr/3*120;
   let loud=0;for(let t=0;t<N;t++){const z=ground[t];if((z==='res'||z==='old'||z==='village')&&!road[t]&&noise[t]>NOISE_T)loud++}
   K.loud=loud;K.noise=loud*25;K.co2=S.M.co2*0.9;K.nature=natureScore();K.cost=totalCost();
-  K.cars=S.agents.filter(a=>a.type!=='bike').length;K.bikes=S.agents.length-K.cars;
+  K.cars=S.agents.filter(a=>FAHRZEUGE[a.type]&&FAHRZEUGE[a.type].nutzt==='auto').length;K.bikes=S.agents.length-K.cars;
 }
 function simulate(sec){const n=Math.round(sec/DT);for(let i=0;i<n;i++)step(DT)}
 resetSim();
