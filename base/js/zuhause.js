@@ -7,7 +7,7 @@
 //                        x, y = Feld des Hauses, feld = I(x, y),
 //                        strasse = Straßenfeld davor (für route / bikeRoute), ort = Name aus ORTE
 //   wohnortGewaehlt(z)   wird nach jeder Wahl aufgerufen (leer, zum Erweitern)
-//   setzeZuhause(x, y)   setzt das Zuhause selbst (z. B. für einen Start-Ort)
+//   setzeZuhause(feld)   setzt das Zuhause selbst (z. B. für einen Start-Ort); auch setzeZuhause(x, y)
 // Das Zuhause wird nicht gespeichert: Nach dem Neuladen ist es wieder weg.
 // =====================================================================
 
@@ -25,8 +25,9 @@ function naechstesFeld(x,y,passt){   // sucht spiralförmig das nächste passend
     if(best)return best}
   return null}
 
-function setzeZuhause(x,y){
-  const f=naechstesFeld(x,y,t=>!road[t]&&WOHNEN_AUF.includes(ground[t]));if(!f)return false;
+function setzeZuhause(a,b){   // ein Feld oder x, y
+  const p=typeof b==='number'?{x:a,y:b}:xy(a);
+  const f=naechstesFeld(p.x,p.y,t=>!road[t]&&WOHNEN_AUF.includes(ground[t]));if(!f)return false;
   const strassen=new Set([].concat(G.resW||[],G.resE||[],G.old||[],G.village||[]));
   const s=naechstesFeld(f[0],f[1],t=>strassen.has(t));
   S.zuhause={x:f[0],y:f[1],feld:I(f[0],f[1]),strasse:s?I(s[0],s[1]):null,ort:ortAn(f[0],f[1])};
@@ -49,5 +50,5 @@ wohnKnopf.onclick=e=>{e.stopPropagation();closePop();wohnortModus(!wohnortWaehle
 $('map').addEventListener('click',e=>{if(!wohnortWaehlen)return;
   const k=cssW/W,r=$('map').getBoundingClientRect();
   const x=Math.floor((e.clientX-r.left)/k),y=Math.floor((e.clientY-r.top)/k);
-  if(setzeZuhause(x,y))wohnortModus(false)});
+  if(inb(x,y)&&setzeZuhause(I(x,y)))wohnortModus(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')wohnortModus(false)});

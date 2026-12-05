@@ -1,65 +1,126 @@
 // =====================================================================
-// orte.js – benannte Orte und einfache Befehle für Straßen,
-// dazu die Felder-Brille (zeigt die Feldnummern).
+// orte.js – Felder und Orte. Die ganze Stadt ist ein Raster aus 64 × 40 Feldern.
+// Jedes Feld hat eine Nummer (feld(x, y)) und gehört zu genau EINEM Ort.
 //
 // Für Bausteine:
-//   ORTE.grundschule       {name, felder, strassen, mitte:{x,y}, rand:{x1,y1,x2,y2}}
-//   ortAn(x, y)            Name des Ortes an einem Feld (oder null)
-//   strassenAn('ort')      die Straßenfelder direkt am Ort (Liste von Feldern)
-//   tempo30(felder)        Autos fahren dort langsamer (sichtbar als „30“)
-//   sperren(felder)        Autos dürfen dort nicht fahren, Räder schon
-//   freigeben(felder)      macht tempo30 und sperren wieder rückgängig
-//   zebrastreifen(x, y)    malt einen Zebrastreifen auf ein Straßenfeld
-// Ein Feld ist eine Zahl: I(x, y).
+//   feld(x, y)              Nummer eines Feldes (oder null außerhalb der Karte)
+//   xy(feld)                {x, y} eines Feldes
+//   pixel(feld)             {x, y} der Feldmitte in Pixeln (zum Malen in draw)
+//   ORTE.grundschule        {name, art, felder, strassen, mitte, rand}
+//   ortAn(feld)             Schlüssel des Ortes an diesem Feld
+//   felderVon(wo)           Liste von Feldern; wo = Ortsname, Feld oder Liste
+//   strassenAn(ort, seite)  Straßenfelder am Ort; seite = 'nord' | 'sued' | 'west' | 'ost' (optional)
+//   tempo30(wo), sperren(wo), freigeben(wo), zebrastreifen(wo)
+//   malAufFeld(wo, was)     malt dauerhaft auf Felder; was = Text/Emoji oder function (g, px, py, feld)
+//   wegVonFeld(wo)          löscht, was malAufFeld dort gemalt hat
+//   freiesFeld(wo)          ein noch freies Feld im Ort (zuerst an einer Straße), z. B. für einen Laden
+//   bauplatzAn(feld), baue(platz, wahl)
+// „wo“ darf überall sein: ein Ortsname ('grundschule'), ein Feld (feld(20, 5)) oder eine Liste davon.
 // =====================================================================
 
+// ---------- Felder ----------
+function feld(x,y){if(typeof x!=='number'||typeof y!=='number')return null;x=Math.floor(x);y=Math.floor(y);return inb(x,y)?I(x,y):null}
+function xy(f){return {x:f%W,y:Math.floor(f/W)}}
+function pixel(f){return {x:(f%W+0.5)*T,y:(Math.floor(f/W)+0.5)*T}}
+function istFeld(f){return typeof f==='number'&&f>=0&&f<N&&f===Math.floor(f)}
+
 // ---------- Orte ----------
-// [Schlüssel, Name, passt das Feld dazu?]
+// Flächen: [Schlüssel, Name, Art, passt das Feld dazu?]. Straßen und Brücken bekommen ihre Namen weiter unten.
+const west=(x,y)=>x<RL[y];
 const ORT_REGELN=[
-  ['grundschule','Grundschule',(t,x,y)=>ground[t]==='school'],
-  ['altstadt','Altstadt',(t,x,y)=>ground[t]==='old'],
-  ['wohngebietWest','Wohngebiet West',(t,x,y)=>ground[t]==='res'&&x<RL[y]],
-  ['wohngebietOst','Wohngebiet Ost',(t,x,y)=>ground[t]==='res'&&x>RR[y]],
-  ['gewerbegebiet','Gewerbegebiet',(t,x,y)=>ground[t]==='ind'],
-  ['einkaufszentrum','Einkaufszentrum',(t,x,y)=>ground[t]==='mall'],
-  ['krankenhaus','Krankenhaus',(t,x,y)=>ground[t]==='hosp'],
-  ['dorf','Dorf',(t,x,y)=>ground[t]==='village'],
-  ['parkWest','Park West',(t,x,y)=>ground[t]==='park'&&x<RL[y]],
-  ['parkOst','Park Ost',(t,x,y)=>ground[t]==='park'&&x>RR[y]],
-  ['auwald','Auwald',(t,x,y)=>ground[t]==='aue'],
-  ['wald','Wald',(t,x,y)=>ground[t]==='forest'],
-  ['fluss','Fluss',(t,x,y)=>ground[t]==='water'&&!road[t]],
+  ['grundschule','Grundschule','gebiet',(t,x,y)=>ground[t]==='school'],
+  ['altstadt','Altstadt','gebiet',(t,x,y)=>ground[t]==='old'],
+  ['wohngebietWest','Wohngebiet West','gebiet',(t,x,y)=>ground[t]==='res'&&west(x,y)],
+  ['wohngebietOst','Wohngebiet Ost','gebiet',(t,x,y)=>ground[t]==='res'&&!west(x,y)],
+  ['gewerbegebiet','Gewerbegebiet','gebiet',(t,x,y)=>ground[t]==='ind'],
+  ['einkaufszentrum','Einkaufszentrum','gebiet',(t,x,y)=>ground[t]==='mall'],
+  ['krankenhaus','Krankenhaus','gebiet',(t,x,y)=>ground[t]==='hosp'],
+  ['dorf','Dorf','gebiet',(t,x,y)=>ground[t]==='village'],
+  ['parkWest','Park West','natur',(t,x,y)=>ground[t]==='park'&&west(x,y)],
+  ['parkOst','Park Ost','natur',(t,x,y)=>ground[t]==='park'&&!west(x,y)],
+  ['auwald','Auwald','natur',(t,x,y)=>ground[t]==='aue'],
+  ['wald','Wald','natur',(t,x,y)=>ground[t]==='forest'],
+  ['fluss','Fluss','wasser',(t,x,y)=>ground[t]==='water'],
+  ['aeckerWest','Äcker West','land',(t,x,y)=>ground[t]==='field'&&west(x,y)],
+  ['aeckerOst','Äcker Ost','land',(t,x,y)=>ground[t]==='field'&&!west(x,y)],
+  ['wiesenWest','Wiesen West','land',(t,x,y)=>(ground[t]==='meadow'||ground[t]==='grass')&&west(x,y)],
+  ['wiesenOst','Wiesen Ost','land',(t,x,y)=>(ground[t]==='meadow'||ground[t]==='grass')&&!west(x,y)],
 ];
 const ORTE={};
+const ORT_VON=new Array(N).fill(null);    // für jedes Feld der Schlüssel seines Ortes
 (function(){
-  for(const [key,name,passt] of ORT_REGELN){const felder=[],str=new Set();let sx=0,sy=0,x1=W,y1=H,x2=0,y2=0;
-    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=I(x,y);if(road[t]||!passt(t,x,y))continue;
-      felder.push(t);sx+=x;sy+=y;x1=Math.min(x1,x);y1=Math.min(y1,y);x2=Math.max(x2,x);y2=Math.max(y2,y);
-      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(!inb(nx,ny))continue;const n=I(nx,ny);if(road[n]===1||road[n]===2)str.add(n)}}
-    if(!felder.length)continue;
-    ORTE[key]={name,felder,strassen:[...str],mitte:{x:Math.round(sx/felder.length),y:Math.round(sy/felder.length)},rand:{x1,y1,x2,y2}}}
-  SITES.forEach(s=>{const felder=[];for(let x=s.L;x<=s.R;x++)felder.push(I(x,s.y));
-    ORTE['bruecke'+s.id]={name:'Brücke '+s.id,felder,strassen:felder.slice(),mitte:{x:Math.round((s.L+s.R)/2),y:s.y},rand:{x1:s.L,y1:s.y,x2:s.R,y2:s.y}}});
+  const neu=(key,name,art)=>ORTE[key]||(ORTE[key]={name,art,felder:[]});
+  // Brücken
+  SITES.forEach(s=>{const o=neu('bruecke'+s.id,'Brücke '+s.id,'bruecke');o.bauplatz=s.id;
+    for(let x=s.L;x<=s.R;x++){const t=I(x,s.y);o.felder.push(t);ORT_VON[t]='bruecke'+s.id}});
+  // Straßen: Ost-West-Straßen heißen nach ihrer Zeile (strasse21West), Nord-Süd-Straßen nach ihrer Spalte (strasse14).
+  // Kreuzungen gehören zur Ost-West-Straße. Landstraßen heißen landstrasse26West usw.
+  const r=(x,y)=>inb(x,y)&&road[I(x,y)]>0;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=I(x,y);if(!road[t]||ORT_VON[t])continue;
+    const seite=west(x,y)?'West':'Ost';let key,name;
+    if(road[t]===2){key='landstrasse'+y+seite;name='Landstraße '+y+' '+seite}
+    else if(r(x-1,y)||r(x+1,y)){key='strasse'+y+seite;name='Straße '+y+' '+seite}
+    else{key='strasse'+x;name='Straße '+x}
+    neu(key,name,'strasse').felder.push(t);ORT_VON[t]=key}
+  // Flächen
+  for(const [key,name,art,passt] of ORT_REGELN)for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=I(x,y);
+    if(ORT_VON[t]||road[t]||!passt(t,x,y))continue;neu(key,name,art).felder.push(t);ORT_VON[t]=key}
+  for(let t=0;t<N;t++)if(!ORT_VON[t]){const s=west(t%W,(t/W)|0)?'West':'Ost';neu('rest'+s,'Rest '+s,'land').felder.push(t);ORT_VON[t]='rest'+s}
+  // mitte, rand und anliegende Straßen
+  for(const key in ORTE){const o=ORTE[key];let sx=0,sy=0,x1=W,y1=H,x2=0,y2=0;const str=new Set();
+    for(const t of o.felder){const x=t%W,y=(t/W)|0;sx+=x;sy+=y;x1=Math.min(x1,x);y1=Math.min(y1,y);x2=Math.max(x2,x);y2=Math.max(y2,y);
+      if(o.art==='strasse'||o.art==='bruecke')continue;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])if(inb(x+dx,y+dy)){const n=I(x+dx,y+dy);if(road[n]===1||road[n]===2)str.add(n)}}
+    o.mitte={x:Math.round(sx/o.felder.length),y:Math.round(sy/o.felder.length)};o.rand={x1,y1,x2,y2};
+    o.strassen=(o.art==='strasse'||o.art==='bruecke')?o.felder.slice():[...str]}
 })();
 
-function ortAn(x,y){if(!inb(x,y))return null;const t=I(x,y);
-  for(const k in ORTE)if(ORTE[k].felder.includes(t))return k;
-  for(const k in ORTE)if(ORTE[k].strassen.includes(t))return k;
-  return null}
-function strassenAn(ort){const o=ORTE[ort];if(!o){console.warn('[Orte] Diesen Ort gibt es nicht: '+ort+'. Es gibt: '+Object.keys(ORTE).join(', '));return[]}return o.strassen.slice()}
+function ortAn(a,b){const f=typeof b==='number'?feld(a,b):a;return istFeld(f)?ORT_VON[f]:null}
+function felderVon(wo){const out=[];
+  (function add(w){if(w===null||w===undefined)return;if(Array.isArray(w)){w.forEach(add);return}
+    if(typeof w==='string'){const o=ORTE[w];if(o)out.push(...o.felder);else console.warn('[Orte] Diesen Ort gibt es nicht: '+w+'. Es gibt: '+Object.keys(ORTE).join(', '));return}
+    if(istFeld(w))out.push(w);else if(w&&typeof w.x==='number'){const f=feld(w.x,w.y);if(f!==null)out.push(f)}})(wo);
+  return [...new Set(out)]}
+function strassenAn(ort,seite){const o=ORTE[ort];if(!o){console.warn('[Orte] Diesen Ort gibt es nicht: '+ort+'. Es gibt: '+Object.keys(ORTE).join(', '));return[]}
+  let s=o.strassen.slice();if(!seite)return s;const R=o.rand;
+  const test={nord:t=>((t/W)|0)<R.y1,sued:t=>((t/W)|0)>R.y2,west:t=>t%W<R.x1,ost:t=>t%W>R.x2}[seite];
+  if(!test){console.warn('[Orte] Seite gibt es nicht: '+seite+'. Es gibt: nord, sued, west, ost');return s}
+  return s.filter(test)}
+
+// ---------- Bauplätze ----------
+function bauplatzAn(f){const k=ortAn(f);return k&&ORTE[k].bauplatz||null}
+function baue(platz,wahl){if(typeof platz==='string'&&ORTE[platz]&&ORTE[platz].bauplatz)platz=ORTE[platz].bauplatz;
+  const s=SITES.find(s=>s.id===platz);if(!s){console.warn('[Orte] Bauplatz gibt es nicht: '+platz);return false}
+  if(!s.opts.includes(wahl)){console.warn('[Orte] An '+platz+' geht nur: '+s.opts.join(', '));return false}
+  setOpt(platz,wahl);return true}
 
 // ---------- Befehle für Straßen ----------
 const SLOW_START=slow.slice();          // Tempo 30, das die Stadt von Anfang an hat (an Schule und Altstadt)
 const tempo30Felder=new Set(), zebraFelder=new Map();
-function nurStrassen(felder){return [].concat(felder).filter(t=>road[t]===1||road[t]===2)}
+function nurStrassen(wo){return felderVon(wo).filter(t=>road[t]===1||road[t]===2)}
 function nachStrassenAenderung(){rerouteAll();drawBG()}
-function tempo30(felder){nurStrassen(felder).forEach(t=>{slow[t]=1;tempo30Felder.add(t)});nachStrassenAenderung()}
-function sperren(felder){nurStrassen(felder).forEach(t=>{gesperrt[t]=1});nachStrassenAenderung()}
-function freigeben(felder){nurStrassen(felder).forEach(t=>{gesperrt[t]=0;slow[t]=SLOW_START[t];tempo30Felder.delete(t)});nachStrassenAenderung()}
-function zebrastreifen(x,y){const t=I(x,y);if(!road[t]||road[t]===3)return false;
-  const senkrecht=(inb(x,y-1)&&road[I(x,y-1)])||(inb(x,y+1)&&road[I(x,y+1)]);zebraFelder.set(t,!!senkrecht);drawBG();return true}
+function tempo30(wo){nurStrassen(wo).forEach(t=>{slow[t]=1;tempo30Felder.add(t)});nachStrassenAenderung()}
+function sperren(wo){nurStrassen(wo).forEach(t=>{gesperrt[t]=1});nachStrassenAenderung()}
+function freigeben(wo){nurStrassen(wo).forEach(t=>{gesperrt[t]=0;slow[t]=SLOW_START[t];tempo30Felder.delete(t)});nachStrassenAenderung()}
+function zebrastreifen(a,b){const liste=typeof b==='number'?[feld(a,b)]:nurStrassen(a);let n=0;
+  for(const t of liste){if(t===null||!road[t]||road[t]===3)continue;const {x,y}=xy(t);
+    zebraFelder.set(t,!!((inb(x,y-1)&&road[I(x,y-1)])||(inb(x,y+1)&&road[I(x,y+1)])));n++}
+  drawBG();return n>0}
 
-// Auf die Karte malen (paintWorld ruft das vor Brücken und Beschriftungen auf)
+// ---------- Malen auf Feldern ----------
+const GEMALT=new Map();   // feld -> Liste von Text oder Funktion
+function malAufFeld(wo,was){const f=felderVon(wo);f.forEach(t=>{if(!GEMALT.has(t))GEMALT.set(t,[]);GEMALT.get(t).push(was)});drawBG();return f.length}
+function wegVonFeld(wo){felderVon(wo).forEach(t=>GEMALT.delete(t));drawBG()}
+// Ein freies Feld in einem Ort: keine Straße, noch nicht bemalt, kein Ding, nicht das Zuhause.
+// Felder direkt an einer Straße kommen zuerst (ein Laden braucht eine Straße). Gibt null, wenn keins frei ist.
+function freiesFeld(wo){const belegt=new Set(GEMALT.keys());
+  if(typeof DING_FELDER==='object')for(const id in DING_FELDER)DING_FELDER[id].forEach(t=>belegt.add(t));
+  if(S.zuhause)belegt.add(S.zuhause.feld);
+  const frei=felderVon(wo).filter(t=>!road[t]&&ground[t]!=='water'&&!belegt.has(t));if(!frei.length)return null;
+  const anStrasse=frei.filter(t=>{const x=t%W,y=(t/W)|0;return [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>inb(x+dx,y+dy)&&road[I(x+dx,y+dy)]===1)});
+  const l=anStrasse.length?anStrasse:frei;return l[Math.floor(Math.random()*l.length)]}
+
+// Wird von paintWorld nach den großen Gebäuden, aber vor Brücken und Beschriftungen aufgerufen
 function zeichneStrassenZeichen(g){
   for(const [t,senkrecht] of zebraFelder)zebra(g,t%W,(t/W)|0,senkrecht);
   for(const t of tempo30Felder){if(gesperrt[t])continue;const x=t%W,y=(t/W)|0;
@@ -69,6 +130,13 @@ function zeichneStrassenZeichen(g){
   for(let t=0;t<N;t++){if(!gesperrt[t])continue;const x=t%W,y=(t/W)|0;
     for(let i=0;i<4;i++){g.fillStyle=i%2?'#fff':'#d4553d';g.fillRect(x*T+2+i*3,y*T+5,3,6)}
     g.lineWidth=1;g.strokeStyle=INK;g.strokeRect(x*T+2,y*T+5,12,6)}
+  for(const [t,liste] of GEMALT){const x=t%W,y=(t/W)|0;
+    for(const was of liste){g.save();
+      try{if(typeof was==='function')was(g,x*T,y*T,t);
+        else{g.font=`${T*0.8}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",Fredoka,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#000';g.fillText(String(was),x*T+T/2,y*T+T/2+1)}}
+      catch(e){console.error('[Orte] Fehler beim Malen auf Feld '+t,e)}
+      g.restore()}}
+  if(typeof zeichneDingOrte==='function')zeichneDingOrte(g);
 }
 
 // ---------- Felder-Brille: Feldnummern sehen ----------
@@ -89,7 +157,7 @@ draw=function(time){_drawOrte(time);if(VIEW.mode!=='raster')return;
 const feldInfo=document.createElement('div');feldInfo.className='feldinfo';feldInfo.hidden=true;$('layer').appendChild(feldInfo);
 let feldInfoUhr=0;
 $('map').addEventListener('click',e=>{if(VIEW.mode!=='raster'||(typeof wohnortWaehlen!=='undefined'&&wohnortWaehlen))return;
-  const k=cssW/W,r=$('map').getBoundingClientRect();const x=Math.floor((e.clientX-r.left)/k),y=Math.floor((e.clientY-r.top)/k);if(!inb(x,y))return;
-  const o=ortAn(x,y);feldInfo.textContent='x '+x+'  ·  y '+y+(o?'  ·  '+ORTE[o].name:'');
+  const k=cssW/W,r=$('map').getBoundingClientRect();const f=feld((e.clientX-r.left)/k,(e.clientY-r.top)/k);if(f===null)return;
+  const {x,y}=xy(f),o=ORT_VON[f];feldInfo.textContent='x '+x+'  ·  y '+y+'  ·  '+ORTE[o].name;
   feldInfo.style.left=((x+0.5)/W*100)+'%';feldInfo.style.top=(y/H*100)+'%';feldInfo.hidden=false;
   clearTimeout(feldInfoUhr);feldInfoUhr=setTimeout(()=>feldInfo.hidden=true,4000)});

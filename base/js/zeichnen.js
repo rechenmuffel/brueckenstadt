@@ -130,6 +130,9 @@ function drawBridge(g,s){
 function label(g,txt,x,y,size){const s=size||11;g.font=`600 ${s}px Fredoka, "Trebuchet MS", sans-serif`;g.textAlign='center';g.textBaseline='middle';
   const w=g.measureText(txt).width+8;rrect(g,x*T-w/2,y*T-s*0.75,w,s*1.5,s*0.75);g.fillStyle='#fff';g.fill();g.strokeStyle='#000';g.lineWidth=0.9;g.stroke();g.fillStyle='#000';g.fillText(txt,x*T,y*T+0.4)}
 function drawBG(){const g=bctx;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,bg.width,bg.height);g.setTransform(SC,0,0,SC,0,0);paintWorld(g)}
+// Beschriftungen auf der Karte: [Text, x, y] in Feldern (Kommazahlen erlaubt). Verändern mit push/splice, danach drawBG().
+const BESCHRIFTUNGEN=[['Grundschule',17.8,21.6],['Altstadt',17,11.5],['Gewerbegebiet',51,6.5],['Einkaufszentrum',55.5,21.4],['Krankenhaus',45.2,33.3],
+  ['Dorf',9,34.9],['Auwald',33,38.9],['Wald',45.5,37.6]];
 function paintWorld(g){
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)drawGround(g,x,y);
   for(const t of roadTiles)if(road[t]!==3)drawRoad(g,t);
@@ -140,11 +143,10 @@ function paintWorld(g){
     if(!ok||hash(x,y,11)<(z==='village'?0.45:0.12))continue;for(const [dx,dy] of [[0,0],[1,0],[0,1],[1,1]])claim[I(x+dx,y+dy)]=1;big.push([x,y,z])}
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(!claim[I(x,y)])drawObj(g,x,y);
   for(const [x,y,z] of big)bigObj(g,x,y,z);
-  if(typeof zeichneStrassenZeichen==='function')zeichneStrassenZeichen(g);   // Tempo 30, Sperren, Zebrastreifen aus orte.js
   drawSpecials(g);
+  if(typeof zeichneStrassenZeichen==='function')zeichneStrassenZeichen(g);   // Tempo 30, Sperren, Zebrastreifen, malAufFeld, Dinge (orte.js)
   SITES.forEach(s=>drawBridge(g,s));
-  label(g,'Grundschule',17.8,21.6);label(g,'Altstadt',17,11.5);label(g,'Gewerbegebiet',51,6.5);label(g,'Einkaufszentrum',55.5,21.4);label(g,'Krankenhaus',45.2,33.3);
-  label(g,'Dorf',9,34.9);label(g,'Auwald',33,38.9);label(g,'Wald',45.5,37.6);
+  BESCHRIFTUNGEN.forEach(([txt,x,y])=>label(g,txt,x,y));
 }
 function agentXY(a){const p=a.path,i=a.i,t0=p[i],t1=p[Math.min(i+1,p.length-1)];
   const x0=(t0%W+.5)*T,y0=(((t0/W)|0)+.5)*T,x1=(t1%W+.5)*T,y1=(((t1/W)|0)+.5)*T;
